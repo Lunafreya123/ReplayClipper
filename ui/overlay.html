@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Replay Clipper</title>
+<style>
+/*
+  用手柄保存以后出现在游戏上面的两样东西（照 PS5 的样子，位置、尺寸和图标是在 PS5 的照片上量的）：
+  - 屏幕左边的"最近创建"卡片：自动（静音、循环）播放刚存下的片段，L1 / R1 换前后的片段，下面是收藏、删除和"前往媒体相册"
+  - 选中视频按 ✕：视频从卡片里原地放大成看片的大窗口，有声音；方向键上、下（或摇杆上推、下拉）调出进度条和按钮；在进度条上再往上、在按钮那一排再往下，
+    或一会儿不动，就缩下去，下次调出时停在原来选中的那一项
+  尺寸以 1080 行高的屏幕为单位（--u）。页面背景透明，透出的是窗口的底图（出现前截下的屏幕）。
+*/
+:root {
+  --u: calc(100vh / 1080);
+  --ease: cubic-bezier(.22, .8, .24, 1);
+  --panel: #1e1f23;
+  --disc: #ececef;
+  --ink: #1c1d21;
+  --ring: 0 0 0 calc(2.5 * var(--u)) #2b2b31, 0 0 0 calc(6 * var(--u)) #cdc9db, 0 0 calc(18 * var(--u)) calc(2 * var(--u)) rgba(205, 201, 230, .3);
+  --text2: rgba(255, 255, 255, .72);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: #fff; user-select: none; cursor: default;
+  font-family: "Microsoft YaHei UI", "Segoe UI Variable Text", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+button:focus, button:focus-visible { outline: none; }      /* 焦点由 .focus 画（手柄、键盘、鼠标共用），不要浏览器自己的框 */
+svg { display: block; }
+.num { font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }
+.noanim, .noanim * { transition: none !important; }
+
+#root { position: fixed; inset: 0; transition: opacity .2s linear; }
+#root.out { opacity: 0; }
+/* 屏幕下方压暗一些（PS5 打开这张卡片时也是这样） */
+#veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s linear;
+  background: linear-gradient(to bottom, rgba(6, 10, 20, 0) 60%, rgba(6, 10, 20, .5) 80%, rgba(4, 8, 16, .82)); }
+#veil.on { opacity: 1; }
+
+/* ---- 最近创建 ---- */
+.panel { position: absolute; z-index: 1; left: calc(81 * var(--u)); top: calc(136 * var(--u)); width: calc(500 * var(--u)); height: calc(614 * var(--u));
+  border-radius: calc(12 * var(--u)); background: rgba(30, 31, 35, .97); box-shadow: 0 calc(14 * var(--u)) calc(44 * var(--u)) rgba(0, 0, 0, .42);
+  opacity: 0; transform: translateX(calc(-36 * var(--u))); transition: opacity .24s var(--ease), transform .34s var(--ease); }
+.panel.in { opacity: 1; transform: none; }
+.panel.away { opacity: 0; transform: translateX(calc(-20 * var(--u))) scale(.985); }
+.ph-icon { position: absolute; left: calc(23 * var(--u)); top: calc(24 * var(--u)); width: calc(47 * var(--u)); height: calc(47 * var(--u)); }
+.ph-title { position: absolute; left: calc(86 * var(--u)); top: calc(24 * var(--u)); line-height: calc(47 * var(--u)); font-size: calc(23 * var(--u)); color: #ececec; letter-spacing: .02em; }
+.pager { position: absolute; left: calc(28 * var(--u)); right: calc(28 * var(--u)); top: calc(98 * var(--u)); height: calc(25 * var(--u));
+  display: flex; align-items: center; justify-content: space-between; }
+.badge { display: inline-block; min-width: calc(32 * var(--u)); height: calc(25 * var(--u)); padding: 0 calc(4 * var(--u)); border-radius: calc(4.5 * var(--u));
+  background: #cbcbcf; color: #36373c; font: 700 calc(15.5 * var(--u)) / calc(25 * var(--u)) "Segoe UI", sans-serif; text-align: center; }
+.count { font-size: calc(20 * var(--u)); font-weight: 600; }
+.tile { position: absolute; left: calc(23 * var(--u)); top: calc(141 * var(--u)); width: calc(454 * var(--u)); height: calc(255.4 * var(--u));
+  border-radius: calc(4 * var(--u)); background: #0c0d10; transition: box-shadow .16s var(--ease); }
+.tile.focus { box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--panel), 0 0 0 calc(5 * var(--u)) #d3d9e1, 0 0 calc(10 * var(--u)) calc(1 * var(--u)) rgba(211, 217, 225, .16); }
+.tile-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(14 * var(--u));
+  padding: calc(24 * var(--u)); text-align: center; font-size: calc(19 * var(--u)); color: var(--text2); }
+.tile-msg.bad { color: #ffb4b4; }
+.spin { width: calc(38 * var(--u)); height: calc(38 * var(--u)); border-radius: 50%; border: calc(3.5 * var(--u)) solid rgba(255, 255, 255, .85); border-top-color: transparent; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 图标按钮：平时是白色图标，选中时是白色圆盘（外面一圈细框）里的深色图标，过一会儿下面出提示 */
+.acts { position: absolute; z-index: 2; left: 0; right: 0; top: calc(416 * var(--u)); display: flex; justify-content: center; gap: calc(17 * var(--u)); }
+.act { position: relative; width: calc(76 * var(--u)); height: calc(76 * var(--u)); display: grid; place-items: center; color: #fff; transition: color .14s var(--ease); }
+.act::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--disc); box-shadow: var(--ring);
+  opacity: 0; transform: scale(.6); transition: opacity .12s linear, transform .2s var(--ease); }
+.act.focus { color: var(--ink); }
+.act.focus::before { opacity: 1; transform: none; }
+.act svg { position: relative; }
+.i-heart { width: calc(39 * var(--u)); height: calc(39 * var(--u)); }
+.i-trash { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
+.act svg.on { display: none; }
+.act.fav svg.on { display: block; }
+.act.fav svg.off { display: none; }
+.tip { position: absolute; z-index: 4; left: 50%; top: calc(100% + 21 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(12 * var(--u));
+  border-radius: calc(4 * var(--u)); background: rgba(22, 22, 25, .95); color: #fff; font-size: calc(20 * var(--u)); font-weight: 400; line-height: calc(36 * var(--u));
+  letter-spacing: normal; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, calc(-6 * var(--u)));
+  transition: opacity .14s linear, transform .2s var(--ease); }
+.act.tipon .tip { opacity: 1; transform: translate(-50%, 0); }
+.gal { position: absolute; z-index: 1; left: 50%; top: calc(526 * var(--u)); height: calc(52 * var(--u)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: calc(21 * var(--u)); padding: 0 calc(24 * var(--u)); border-radius: calc(26 * var(--u));
+  font-size: calc(26 * var(--u)); font-weight: 700; letter-spacing: .06em; white-space: nowrap; color: #fff;
+  transition: background .14s var(--ease), color .14s var(--ease), box-shadow .14s var(--ease); }
+.gal svg { flex: none; width: calc(34 * var(--u)); height: calc(25 * var(--u)); }
+.gal.focus { background: var(--disc); color: var(--ink); box-shadow: var(--ring); }
+
+/* 卡片里视频上面的一层：时间、细进度条、放大图标（视频在它下面，跟着卡片滑进滑出） */
+#tui { position: fixed; z-index: 3; pointer-events: none; opacity: 0; transform: translateX(calc(-36 * var(--u)));
+  transition: opacity .24s var(--ease), transform .34s var(--ease); }
+#tui.in { opacity: 1; transform: none; }
+#tui.away { opacity: 0; transition: opacity .1s linear, transform .34s var(--ease); }
+.tshade, .tt, .tbar { transition: opacity .2s linear; }
+#tui.idle .tshade, #tui.idle .tt, #tui.idle .tbar { opacity: 0; }
+.tshade { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; border-radius: 0 0 calc(4 * var(--u)) calc(4 * var(--u));
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .5)); }
+.tt { position: absolute; bottom: calc(9 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 700; line-height: 1.1; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+#tuiCur { left: calc(9 * var(--u)); }
+#tuiDur { right: calc(9 * var(--u)); }
+.tbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(3.5 * var(--u)); overflow: hidden; border-radius: 0 0 calc(4 * var(--u)) calc(4 * var(--u));
+  background: rgba(255, 255, 255, .3); }
+.tfill { position: absolute; inset: 0; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+.expand { position: absolute; left: 50%; top: 50%; width: calc(92 * var(--u)); height: calc(92 * var(--u)); margin: calc(-46 * var(--u)) 0 0 calc(-46 * var(--u));
+  border-radius: 50%; background: rgba(236, 236, 239, .97); color: var(--ink); display: grid; place-items: center; box-shadow: 0 calc(4 * var(--u)) calc(16 * var(--u)) rgba(0, 0, 0, .35);
+  opacity: 0; transform: scale(.72); transition: opacity .22s linear, transform .3s var(--ease); }
+.expand.on { opacity: 1; transform: none; }
+.expand svg { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
+
+/* ---- 视频：在卡片里时缩小摆在视频框上，打开时原地放大成大窗口（只改 transform，所以顺滑） ---- */
+#stage { position: fixed; z-index: 2; transform-origin: 0 0; border-radius: calc(12 * var(--u)); overflow: hidden; background: #000;
+  opacity: 0; transition: transform .4s var(--ease), opacity .24s var(--ease), box-shadow .4s var(--ease); }
+#stage.show { opacity: 1; }
+#stage.big { box-shadow: 0 calc(26 * var(--u)) calc(80 * var(--u)) rgba(0, 0, 0, .55); }
+#stage.swap { opacity: 0; transition: opacity .1s linear, transform .4s var(--ease); }
+#vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* 换片段、跳回开头时盖在上面的定格（上一帧），新画面出来以后淡掉：中间不会黑一下 */
+#hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; opacity: 0; transition: opacity .2s linear; }
+#hold.on { opacity: 1; transition: none; }
+
+/* ---- 大窗口的控制：默认藏着，方向键上调出；画面上下压暗；一会儿不动就缩下去 ---- */
+#ctl { position: fixed; z-index: 3; pointer-events: none; }
+#ctl.show { pointer-events: auto; }
+.shade { position: absolute; left: 0; right: 0; pointer-events: none; opacity: 0; transition: opacity .4s linear; }
+#ctl.show .shade { opacity: 1; transition-duration: .22s; }
+/* 压暗的程度是在 PS5 的两张照片上逐行比出来的：上方四成高度内的黑色渐变，最暗约七成；
+   下方从一半高度往下很快压到几乎不透明的深蓝，七成高度以下基本看不到画面 */
+.shade.top { top: 0; height: 40%; border-radius: calc(12 * var(--u)) calc(12 * var(--u)) 0 0;
+  background: linear-gradient(rgba(0, 0, 0, .72), rgba(0, 0, 0, .66) 37%, rgba(0, 0, 0, .4) 57%, rgba(0, 0, 0, .15) 75%, rgba(0, 0, 0, 0)); }
+.shade.bot { bottom: 0; height: 52%; border-radius: 0 0 calc(12 * var(--u)) calc(12 * var(--u));
+  background: linear-gradient(rgba(6, 11, 19, 0), rgba(6, 11, 19, .6) 19%, rgba(6, 11, 19, .84) 33%, rgba(6, 11, 19, .94) 46%, rgba(6, 11, 19, .95)); }
+.vhead, .vrow, .vacts { position: absolute; opacity: 0; transition: opacity .3s linear, transform .42s var(--ease); }
+.vhead { transform: translateY(calc(-22 * var(--u))); }
+.vrow, .vacts { transform: translateY(calc(46 * var(--u))); }
+#ctl.show .vhead, #ctl.show .vrow, #ctl.show .vacts { opacity: 1; transform: none; transition-duration: .2s, .28s; }
+.vhead { left: calc(6.7% - 16 * var(--u)); right: calc(6.7% - 16 * var(--u)); top: calc(11% - 12.5 * var(--u)); height: calc(25 * var(--u));
+  display: flex; align-items: center; justify-content: space-between; }
+.vhead .count { font-size: calc(25 * var(--u)); text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.vrow { left: 0; right: 0; top: 79%; height: 0; }
+.vt { position: absolute; top: 0; transform: translateY(-50%); font-size: calc(20 * var(--u)); font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+#vCur { left: 7.1%; }
+#vDur { right: 6%; }
+.vbar { position: absolute; left: 19%; right: 18.3%; top: calc(-30 * var(--u)); height: calc(60 * var(--u)); touch-action: none; }
+.vtrack { position: absolute; left: 0; right: 0; top: 50%; height: calc(2.5 * var(--u)); margin-top: calc(-1.25 * var(--u)); border-radius: calc(2 * var(--u)); background: rgba(255, 255, 255, .45); }
+.vfill { position: absolute; left: 0; right: 0; top: 50%; height: calc(4 * var(--u)); margin-top: calc(-2 * var(--u)); border-radius: calc(2 * var(--u)); background: #fff;
+  transform-origin: 0 50%; transform: scaleX(0); }
+/* 播放键就是进度条上的滑块 */
+.knob { position: absolute; top: 50%; left: 0; width: calc(77 * var(--u)); height: calc(77 * var(--u)); margin: calc(-38.5 * var(--u)) 0 0 calc(-38.5 * var(--u));
+  border-radius: 50%; background: var(--disc); color: var(--ink); display: grid; place-items: center; box-shadow: 0 0 calc(14 * var(--u)) rgba(0, 0, 0, .35);
+  transform: scale(.8); transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
+.knob.focus { transform: none; box-shadow: var(--ring); }
+.knob svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.vacts { left: calc(10.5% - 36 * var(--u)); top: calc(90% - 36 * var(--u)); display: flex; gap: calc(20 * var(--u)); }
+.vacts .act { width: calc(72 * var(--u)); height: calc(72 * var(--u)); }
+
+/* ---- 删除前的确认 ---- */
+.confirm { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .16s linear; }
+.confirm.show { opacity: 1; }
+.confirm .box { width: calc(600 * var(--u)); padding: calc(40 * var(--u)) calc(40 * var(--u)) calc(34 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--panel);
+  box-shadow: 0 calc(24 * var(--u)) calc(70 * var(--u)) rgba(0, 0, 0, .55); transform: scale(.96); transition: transform .2s var(--ease); }
+.confirm.show .box { transform: none; }
+.confirm h2 { margin: 0 0 calc(10 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; }
+.confirm p { margin: 0 0 calc(32 * var(--u)); font-size: calc(22 * var(--u)); color: var(--text2); }
+.confirm .btns { display: flex; gap: calc(20 * var(--u)); }
+.confirm .btn { flex: 1; height: calc(64 * var(--u)); border-radius: calc(32 * var(--u)); background: rgba(255, 255, 255, .1); font-size: calc(24 * var(--u));
+  transition: background .14s var(--ease), color .14s var(--ease), box-shadow .14s var(--ease); }
+.confirm .btn.focus { background: var(--disc); color: var(--ink); box-shadow: var(--ring); }
+
+/* ---- 小提示（删除了、出错了） ---- */
+.note { position: fixed; z-index: 6; left: 50%; bottom: calc(70 * var(--u)); transform: translate(-50%, calc(16 * var(--u))); opacity: 0;
+  padding: calc(14 * var(--u)) calc(28 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(22, 22, 25, .95); font-size: calc(22 * var(--u));
+  transition: opacity .18s var(--ease), transform .22s var(--ease); pointer-events: none; }
+.note.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div id="root" class="out">
+  <div id="veil"></div>
+  <section class="panel" id="panel">
+    <div class="ph-icon" id="phIcon"></div>
+    <div class="ph-title" id="phTitle">最近创建</div>
+    <div class="pager">
+      <span class="badge" id="pgL">L1</span>
+      <span class="count num" id="pgCount">1/1</span>
+      <span class="badge" id="pgR">R1</span>
+    </div>
+    <div class="tile focus" id="tile"><div class="tile-msg" id="tileMsg" hidden><div class="spin" id="tileSpin"></div><span id="tileText"></span></div></div>
+    <div class="acts">
+      <button class="act" id="pFav" tabindex="-1"></button>
+      <button class="act" id="pDel" tabindex="-1"></button>
+    </div>
+    <button class="gal" id="gal" tabindex="-1"></button>
+  </section>
+  <div id="stage"><video id="vid" playsinline preload="auto"></video><canvas id="hold"></canvas></div>
+  <div id="tui" class="idle">
+    <div class="tshade"></div>
+    <span class="tt num" id="tuiCur">0:00</span>
+    <span class="tt num" id="tuiDur">0:00</span>
+    <div class="tbar"><div class="tfill" id="tuiFill"></div></div>
+    <div class="expand" id="expand"></div>
+  </div>
+  <div id="ctl">
+    <div class="shade top"></div>
+    <div class="shade bot"></div>
+    <div class="vhead">
+      <span class="badge" id="vL">L1</span>
+      <span class="count num" id="vCount">1/1</span>
+      <span class="badge" id="vR">R1</span>
+    </div>
+    <div class="vrow">
+      <span class="vt num" id="vCur">0:00</span>
+      <div class="vbar" id="vBar"><div class="vtrack"></div><div class="vfill" id="vFill"></div><button class="knob" id="vPlay" tabindex="-1"></button></div>
+      <span class="vt num" id="vDur">0:00</span>
+    </div>
+    <div class="vacts">
+      <button class="act" id="vFav" tabindex="-1"></button>
+      <button class="act" id="vDel" tabindex="-1"></button>
+    </div>
+  </div>
+  <div class="confirm" id="confirm" hidden>
+    <div class="box">
+      <h2 id="cfTitle"></h2>
+      <p id="cfText"></p>
+      <div class="btns"><button class="btn" id="cfOk" tabindex="-1"></button><button class="btn" id="cfCancel" tabindex="-1"></button></div>
+    </div>
+  </div>
+  <div class="note" id="note"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const K = new URLSearchParams(location.search).get('k') || '';
+const EN = (document.documentElement.lang || '').toLowerCase().startsWith('en');
+const tr = (zh, en) => (EN ? en : zh);
+const $ = id => document.getElementById(id);
+const url = (p, q) => p + '?' + new URLSearchParams(Object.assign({}, q || {}, { k: K }));
+const post = m => { try { window.chrome.webview.postMessage(m); } catch (_) { /* 不在程序里（测试） */ } };
+async function api(path, body) {
+  const opt = body === undefined ? { headers: { 'X-Token': K } }
+    : { method: 'POST', headers: { 'X-Token': K, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(url(path), opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+
+// 图标：照 PS5 的照片画的（48 × 48 的格子）
+const HEART = 'M24 40L9.3 25.3C5.6 21.6 5.6 15.6 9.3 11.9 13 8.2 19 8.2 22.7 11.9L24 13.2 25.3 11.9C29 8.2 35 8.2 38.7 11.9 42.4 15.6 42.4 21.6 38.7 25.3Z';
+const ICON = {
+  // 浅灰圆角方块：三个角的取景框，右下角一台相机
+  head: '<svg viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#e6e6e9"/>'
+      + '<path d="M10.5 17v-3.6a1.6 1.6 0 0 1 1.6-1.6h6.3M25.6 11.8h7.1a1.6 1.6 0 0 1 1.6 1.6v4.1M10.5 23.8v4a1.6 1.6 0 0 0 1.6 1.6h6.3" fill="none" stroke="#323238" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '<path fill="#323238" d="M24 27a1.4 1.4 0 0 1 1.4-1.4h3l1.4-2.4h5.6l1.4 2.4h3.8a1.4 1.4 0 0 1 1.4 1.4v9.4a1.4 1.4 0 0 1-1.4 1.4H25.4a1.4 1.4 0 0 1-1.4-1.4z"/>'
+      + '<circle cx="33" cy="31.6" r="3.9" fill="#e6e6e9"/><circle cx="33" cy="31.6" r="1.8" fill="#323238"/></svg>',
+  heart: '<svg class="i-heart off" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round"><path d="' + HEART + '"/></svg>'
+       + '<svg class="i-heart on" viewBox="0 0 48 48" fill="currentColor" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round"><path d="' + HEART + '"/></svg>',
+  // 实心的垃圾桶：提手、盖子，桶身上三道竖缝
+  trash: '<svg class="i-trash" viewBox="0 0 48 48" fill="currentColor" fill-rule="evenodd">'
+       + '<path d="M19.6 4.6h8.8a1.5 1.5 0 0 1 1.5 1.5v2.7h8.3a1.8 1.8 0 0 1 1.8 1.6l.3 2.4a1.5 1.5 0 0 1-1.5 1.7H9.2a1.5 1.5 0 0 1-1.5-1.7l.3-2.4a1.8 1.8 0 0 1 1.8-1.6h8.3V6.1a1.5 1.5 0 0 1 1.5-1.5z"/>'
+       + '<path d="M10.4 17.2h27.2l-2.5 22.6a3 3 0 0 1-3 2.7H15.9a3 3 0 0 1-3-2.7zM17.3 21.6h2.7l.5 16.4h-2.7zM22.65 21.6h2.7V38h-2.7zM28 21.6h2.7l-.5 16.4h-2.7z"/></svg>',
+  play: '<svg viewBox="0 0 48 48" fill="currentColor"><path d="M15 9.5v29a1.6 1.6 0 0 0 2.4 1.4l23.6-14.5a1.6 1.6 0 0 0 0-2.8L17.4 8.1A1.6 1.6 0 0 0 15 9.5z"/></svg>',
+  pause: '<svg viewBox="0 0 48 48" fill="currentColor"><rect x="12" y="9" width="8.5" height="30" rx="1.6"/><rect x="27.5" y="9" width="8.5" height="30" rx="1.6"/></svg>',
+  // 四个角往外的箭头
+  expand: '<svg viewBox="0 0 48 48" fill="currentColor"><path d="M3 3h11.5L3 14.5zM45 3v11.5L33.5 3zM3 45V33.5L14.5 45zM45 45H33.5L45 33.5z"/>'
+        + '<path d="M7 7l9 9M41 7l-9 9M7 41l9-9M41 41l-9-9" stroke="currentColor" stroke-width="4.4"/></svg>',
+  // 屏幕的框，右下角一台相机
+  gallery: '<svg viewBox="0 0 54 40" fill="currentColor"><path d="M19 29.9H2.05V2.05h46.6V15.5" fill="none" stroke="currentColor" stroke-width="4.1"/>'
+         + '<path fill-rule="evenodd" d="M22 20.6a1.8 1.8 0 0 1 1.8-1.8h5.6L31 13.2h11.4l1.6 5.6h8.2a1.8 1.8 0 0 1 1.8 1.8v17.6a1.8 1.8 0 0 1-1.8 1.8H23.8a1.8 1.8 0 0 1-1.8-1.8zM43.7 29.6a6.2 6.2 0 1 0-12.4 0 6.2 6.2 0 1 0 12.4 0z"/>'
+         + '<circle cx="37.5" cy="29.6" r="4.4"/></svg>',
+};
+$('phIcon').innerHTML = ICON.head;
+$('pFav').innerHTML = ICON.heart + '<span class="tip" id="pFavTip"></span>';
+$('vFav').innerHTML = ICON.heart + '<span class="tip" id="vFavTip"></span>';
+$('pDel').innerHTML = ICON.trash + '<span class="tip">' + tr('删除', 'Delete') + '</span>';
+$('vDel').innerHTML = ICON.trash + '<span class="tip">' + tr('删除', 'Delete') + '</span>';
+$('expand').innerHTML = ICON.expand;
+$('gal').innerHTML = ICON.gallery + '<span>' + tr('前往软件查看', 'Open in Replay Clipper') + '</span>';
+$('phTitle').textContent = tr('最近创建', 'Recently Created');
+$('cfTitle').textContent = tr('删除这个视频片段？', 'Delete this video clip?');
+$('cfText').textContent = tr('文件会被移到回收站。', 'The file goes to the Recycle Bin.');
+$('cfOk').textContent = tr('删除', 'Delete');
+$('cfCancel').textContent = tr('取消', 'Cancel');
+
+// 手柄的键（和程序里的 PadButton 一样）
+const PB = { Square: 0x1, Cross: 0x2, Circle: 0x4, Triangle: 0x8, L1: 0x10, R1: 0x20, L2: 0x40, R2: 0x80, Create: 0x100, Options: 0x200,
+  L3: 0x400, R3: 0x800, PS: 0x1000, Touchpad: 0x2000, Mute: 0x4000, Up: 0x10000, Right: 0x20000, Down: 0x40000, Left: 0x80000,
+  StickUp: 0x100000, StickRight: 0x200000, StickDown: 0x400000, StickLeft: 0x800000 };
+
+const vid = $('vid'), stage = $('stage'), panel = $('panel'), ctl = $('ctl'), root = $('root'), tui = $('tui');
+const O = {
+  open: false, leaving: false, from: 'quick', mode: 'panel',
+  items: [], idx: 0, save: null,
+  pfocus: 'tile', lastAct: 'fav', vfocus: 'play', ctl: false, ctlTimer: 0, tuiTimer: 0, expandUntil: 0,
+  confirm: null,
+  b: 0, lx: 0, held: {}, dirs: {}, scrub: null, seekRun: 0, barDrag: null,
+};
+let V = { x: 0, y: 0, w: 1, h: 1 }, T = { x: 0, y: 0, w: 1, h: 1 };
+const cur = () => O.items[O.idx] || null;
+const playable = () => { const c = cur(); return !!(c && !c.pending && !c.broken); };
+const showing = () => playable() && stage.classList.contains('show');
+
+// ------------------------------------------------------------ 排版
+function layout() {
+  const W = innerWidth, H = innerHeight, u = H / 1080;
+  // 大窗口：左上角和卡片差不多对齐，宽约屏幕的四分之三（PS5 照片上量的）
+  let w = Math.min(1410 * u, W - 81 * u - 48 * u), h = w * 9 / 16;
+  if (138 * u + h > H - 60 * u) { h = H - 198 * u; w = h * 16 / 9; }
+  V = { x: 81 * u, y: 138 * u, w, h };
+  for (const el of [stage, ctl]) Object.assign(el.style, { left: V.x + 'px', top: V.y + 'px', width: w + 'px', height: h + 'px' });
+  const tile = $('tile');
+  T = { x: panel.offsetLeft + tile.offsetLeft, y: panel.offsetTop + tile.offsetTop, w: tile.offsetWidth, h: tile.offsetHeight };
+  Object.assign(tui.style, { left: T.x + 'px', top: T.y + 'px', width: T.w + 'px', height: T.h + 'px' });
+  placeStage();
+}
+// 视频的位置：在卡片里（跟着卡片滑进滑出）还是放大开
+function placeStage() {
+  if (O.mode === 'viewer') { stage.style.transform = 'none'; return; }
+  const s = T.w / V.w, dx = panel.classList.contains('in') ? 0 : -36 * innerHeight / 1080;
+  stage.style.transform = 'translate(' + (T.x - V.x + dx) + 'px,' + (T.y - V.y) + 'px) scale(' + s + ')';
+}
+addEventListener('resize', layout);
+
+// ------------------------------------------------------------ 画面
+function renderPanel() {
+  const n = O.items.length, c = cur();
+  const count = (n ? O.idx + 1 : 0) + '/' + n;
+  $('pgCount').textContent = count;
+  $('vCount').textContent = count;
+  const pf = O.mode === 'panel' && !O.confirm ? O.pfocus : '';
+  $('tile').classList.toggle('focus', pf === 'tile');
+  $('pFav').classList.toggle('focus', pf === 'fav');
+  $('pDel').classList.toggle('focus', pf === 'del');
+  $('gal').classList.toggle('focus', pf === 'gal');
+  for (const id of ['pFav', 'vFav']) $(id).classList.toggle('fav', !!(c && c.fav));
+  const favTip = c && c.fav ? tr('从收藏中移除', 'Remove from Favorites') : tr('添加到收藏', 'Add to Favorites');
+  $('pFavTip').textContent = $('vFavTip').textContent = favTip;
+  // 视频框里的话：正在保存、没存成、放不了
+  const msg = $('tileMsg');
+  let text = '', spin = false, bad = false;
+  if (c && c.pending) {
+    const s = O.save || {};
+    if (s.error) { text = tr('保存失败：', 'Couldn\'t save: ') + s.error; bad = true; }
+    else { text = (s.label || tr('正在保存…', 'Saving…')) + (s.progress >= 0 ? ' ' + Math.min(99, Math.round(s.progress * 100)) + '%' : ''); spin = true; }
+  } else if (c && c.broken) { text = tr('这个片段无法播放。', 'This clip can\'t be played.'); bad = true; }
+  else if (!c && !O.loading) text = tr('还没有视频片段。', 'No video clips yet.');      // 刚出来、列表还没拿到时什么也不说
+  msg.hidden = !text;
+  msg.classList.toggle('bad', bad);
+  $('tileSpin').hidden = !spin;
+  $('tileText').textContent = text;
+  tui.classList.toggle('idle', !showing());
+  updateTip();
+}
+// 卡片里视频下方的时间和细进度条
+const tileShown = { c: '', d: '' };
+function renderTile() {
+  if (!showing()) return;
+  const d = vid.duration || 0, t = vid.currentTime || 0;
+  const a = fmt(t), b = fmt(d);
+  if (a !== tileShown.c) { tileShown.c = a; $('tuiCur').textContent = a; }
+  if (b !== tileShown.d) { tileShown.d = b; $('tuiDur').textContent = b; }
+  $('tuiFill').style.transform = 'scaleX(' + (d ? clamp(t / d, 0, 1) : 0) + ')';
+}
+function renderCtl() {
+  const d = vid.duration || 0, t = O.scrub ? O.scrub.t : vid.currentTime || 0;
+  $('vCur').textContent = fmt(t);
+  $('vDur').textContent = fmt(d);
+  const p = d ? clamp(t / d, 0, 1) : 0;
+  $('vFill').style.transform = 'scaleX(' + p + ')';
+  $('vPlay').style.left = (p * 100) + '%';
+  const vf = O.mode === 'viewer' && O.ctl && !O.confirm ? O.vfocus : '';
+  $('vPlay').classList.toggle('focus', vf === 'play');
+  $('vFav').classList.toggle('focus', vf === 'fav');
+  $('vDel').classList.toggle('focus', vf === 'del');
+  const playing = !vid.paused || (O.scrub && O.scrub.wasPlaying) || (O.barDrag && O.barDrag.wasPlaying);
+  const want = playing ? 'pause' : 'play';
+  if ($('vPlay').dataset.icon !== want) { $('vPlay').dataset.icon = want; $('vPlay').innerHTML = ICON[want]; }
+  updateTip();
+}
+// 选中收藏、删除时，停一下再在下面出提示
+let tipKey = null, tipTimer = 0;
+function updateTip() {
+  let id = null;
+  if (O.open && !O.confirm) {
+    if (O.mode === 'panel') id = O.pfocus === 'fav' ? 'pFav' : O.pfocus === 'del' ? 'pDel' : null;
+    else if (O.ctl) id = O.vfocus === 'fav' ? 'vFav' : O.vfocus === 'del' ? 'vDel' : null;
+  }
+  if (id === tipKey) return;
+  tipKey = id;
+  clearTimeout(tipTimer);
+  for (const b of document.querySelectorAll('.act.tipon')) b.classList.remove('tipon');
+  if (id) tipTimer = setTimeout(() => { if (tipKey === id) $(id).classList.add('tipon'); }, 350);
+}
+// 有操作：视频上的放大图标再亮一会儿（选中视频时才有）
+function poke() { O.expandUntil = performance.now() + 3000; }
+let noteTimer = 0;
+function note(text) {
+  const n = $('note');
+  n.textContent = text;
+  n.classList.add('show');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => n.classList.remove('show'), 1600);
+}
+
+// ------------------------------------------------------------ 片段
+async function loadFiles() {
+  let files = [];
+  try { files = (await api('/api/state')).files || []; } catch (_) { /* 拿不到就只显示正在保存的那一个 */ }
+  return files.filter(f => !f.busy).map(f => ({ name: f.name, v: f.v, fav: !!f.fav }));
+}
+// 重新拿片段列表。只认最后一次要的结果（先发的请求可能后到，带着还没存好时的旧列表）；
+// want：刚存好的片段，等到列表里真有它（文件放开了）再换上；follow：换上后选中它
+let filesSeq = 0;
+async function refreshList(want, follow) {
+  const seq = ++filesSeq;
+  for (let i = 0; ; i++) {
+    const files = await loadFiles();
+    if (seq !== filesSeq || !O.open) return;
+    if (!want || files.some(f => f.name === want) || i >= 15) {
+      O.loading = false;
+      const c = cur();
+      rebuild(files, follow ? want : (c && !c.pending ? c.name : null));
+      loadCurrent();
+      return;
+    }
+    await new Promise(r => setTimeout(r, 200));
+    if (seq !== filesSeq || !O.open) return;
+  }
+}
+function rebuild(files, keepName) {
+  const s = O.save;
+  const pending = s && (s.running || s.error) ? [{ pending: true }] : [];
+  O.items = pending.concat(files);
+  let i = 0;
+  if (keepName) { const k = O.items.findIndex(x => x.name === keepName); if (k >= 0) i = k; }
+  O.idx = clamp(i, 0, Math.max(0, O.items.length - 1));
+}
+// 放现在选中的这一个（卡片里静音循环；大窗口里有声音）
+function loadCurrent() {
+  const c = cur();
+  if (!c || c.pending || c.broken) {
+    releaseHold();
+    stage.classList.remove('show');
+    vid.pause();
+    vid.removeAttribute('src');
+    vid.load();
+    renderPanel();
+    return;
+  }
+  const src = url('/media', { f: c.name, v: c.v });
+  if (vid.dataset.src === src) { renderPanel(); return; }
+  if (!holdFrame()) stage.classList.add('swap');      // 正放着别的片段：定格盖住，新片段出来再淡过去；否则等载入了再显示
+  vid.dataset.src = src;
+  vid.src = src;
+  vid.muted = O.mode !== 'viewer';
+  vid.loop = O.mode !== 'viewer';
+  vid.play().catch(() => {});
+  renderPanel();
+}
+vid.addEventListener('loadeddata', () => {
+  if (!O.open) return;
+  stage.classList.remove('swap');
+  stage.classList.add('show');
+  tileShown.c = tileShown.d = '';
+  renderTile();
+  if (O.mode === 'panel' && O.pfocus === 'tile') poke();
+  renderPanel();
+  afterFrame(releaseHold);
+});
+vid.addEventListener('seeked', () => { if (O.holding) afterFrame(releaseHold); });
+vid.addEventListener('error', () => {
+  releaseHold();
+  if (!O.open || !vid.getAttribute('src')) return;
+  const c = cur();
+  if (c && !c.pending) c.broken = true;
+  stage.classList.remove('show', 'swap');
+  if (O.mode === 'viewer') closeViewer();
+  renderPanel();
+});
+// ---- 定格：换片段、跳回开头之前，把正显示的这一帧画到盖在视频上的画布上；新画面真的显示出来以后再淡掉
+const hold = $('hold');
+function holdFrame() {
+  if (!stage.classList.contains('show') || vid.readyState < 2 || !vid.videoWidth) return false;
+  try {
+    if (hold.width !== vid.videoWidth || hold.height !== vid.videoHeight) { hold.width = vid.videoWidth; hold.height = vid.videoHeight; }
+    hold.getContext('2d').drawImage(vid, 0, 0, hold.width, hold.height);
+  } catch (_) { return false; }
+  hold.classList.add('on');
+  O.holding = true;
+  clearTimeout(O.holdTimer);
+  O.holdTimer = setTimeout(releaseHold, 2000);      // 万一新画面一直不来
+  return true;
+}
+function releaseHold() {
+  clearTimeout(O.holdTimer);
+  if (!O.holding) return;
+  O.holding = false;
+  hold.classList.remove('on');
+}
+// 视频的下一帧真正显示出来以后再做（没有这个接口时等一帧）
+function afterFrame(fn) {
+  if (vid.requestVideoFrameCallback) {
+    let done = false;
+    const once = () => { if (!done) { done = true; fn(); } };
+    vid.requestVideoFrameCallback(once);
+    setTimeout(once, 400);      // 暂停着、不出新帧时
+  } else requestAnimationFrame(() => fn());
+}
+function step(d) {
+  const i = clamp(O.idx + d, 0, O.items.length - 1);
+  if (i === O.idx) return;
+  O.idx = i;
+  O.scrub = null;
+  if (O.mode === 'viewer' && !playable()) closeViewer();
+  delete vid.dataset.src;
+  loadCurrent();
+  if (O.mode === 'viewer') { vid.currentTime = 0; }
+  renderCtl();
+}
+
+// ------------------------------------------------------------ 卡片 ↔ 大窗口
+function openViewer() {
+  if (!showing()) return;
+  O.mode = 'viewer';
+  O.ctl = false;
+  O.vfocus = 'play';
+  clearTimeout(O.tuiTimer);
+  panel.classList.add('away');
+  tui.classList.add('away');
+  stage.classList.add('big');
+  placeStage();
+  vid.loop = false;
+  vid.muted = false;
+  if (vid.currentTime > 0.05) holdFrame();      // 从头放：跳回开头那一下用定格盖住，放大的同时淡过去
+  try { vid.currentTime = 0; } catch (_) { /* 还没载入 */ }
+  vid.play().catch(() => {});
+  ctl.classList.remove('show');
+  renderPanel();
+  renderCtl();
+}
+function closeViewer() {
+  O.mode = 'panel';
+  O.scrub = null;
+  O.barDrag = null;
+  hideCtl();
+  panel.classList.remove('away');
+  stage.classList.remove('big');
+  placeStage();
+  // 视频缩回卡片以后，再把时间和进度条亮出来
+  clearTimeout(O.tuiTimer);
+  O.tuiTimer = setTimeout(() => { if (O.mode === 'panel') tui.classList.remove('away'); }, 300);
+  vid.muted = true;
+  vid.loop = true;
+  if (vid.paused && playable()) vid.play().catch(() => {});
+  poke();
+  renderPanel();
+}
+function showCtl(focus) {
+  O.ctl = true;
+  if (focus) O.vfocus = focus;
+  ctl.classList.add('show');
+  bumpCtl();
+  renderCtl();
+}
+// 收起时记住选中的是哪一项（进度条、收藏、删除），下次调出来还停在那里；换了片段、重新打开大窗口时才回到进度条
+function hideCtl() {
+  O.ctl = false;
+  ctl.classList.remove('show');
+  clearTimeout(O.ctlTimer);
+  renderCtl();
+}
+// 一会儿没有操作：进度条和按钮自己缩下去
+function bumpCtl() {
+  clearTimeout(O.ctlTimer);
+  O.ctlTimer = setTimeout(() => {
+    if (O.mode === 'viewer' && O.ctl && !O.scrub && !O.barDrag && !O.confirm) hideCtl();
+  }, 4000);
+}
+function togglePlay() {
+  if (!playable()) return;
+  if (vid.paused) { if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.05)) vid.currentTime = 0; vid.play().catch(() => {}); }
+  else vid.pause();
+  renderCtl();
+  if (O.ctl) bumpCtl();
+}
+function seekTo(t) {
+  const d = vid.duration || 0;
+  if (!d) return;
+  vid.currentTime = clamp(t, 0, Math.max(0, d - 0.05));
+  renderCtl();
+}
+// 方向键左右：一下 5 秒；按住越来越快
+function seekBy(dir, repeat) {
+  O.seekRun = repeat ? O.seekRun + 1 : 0;
+  const stepS = O.seekRun > 18 ? 20 : O.seekRun > 8 ? 10 : 5;
+  seekTo((vid.currentTime || 0) + dir * stepS);
+}
+
+// ------------------------------------------------------------ 收藏、删除、媒体相册
+async function toggleFav() {
+  const c = cur();
+  if (!c || c.pending) return;
+  c.fav = !c.fav;
+  renderPanel();
+  try { await api('/api/favorite', { f: c.name, on: c.fav }); }
+  catch (e) { c.fav = !c.fav; renderPanel(); note(e.message); }
+}
+function askDelete() {
+  const c = cur();
+  if (!c || c.pending) return;
+  O.confirm = { focus: 'cancel' };
+  const box = $('confirm');
+  box.hidden = false;
+  requestAnimationFrame(() => box.classList.add('show'));
+  renderConfirm();
+  renderPanel();
+  renderCtl();
+}
+function closeConfirm() {
+  O.confirm = null;
+  const box = $('confirm');
+  box.classList.remove('show');
+  setTimeout(() => { if (!O.confirm) box.hidden = true; }, 170);
+  renderPanel();
+  renderCtl();
+  if (O.ctl) bumpCtl();
+}
+function renderConfirm() {
+  $('cfOk').classList.toggle('focus', !!O.confirm && O.confirm.focus === 'ok');
+  $('cfCancel').classList.toggle('focus', !!O.confirm && O.confirm.focus === 'cancel');
+}
+async function doDelete() {
+  const c = cur();
+  closeConfirm();
+  if (!c || c.pending) return;
+  // 先停下、放开文件，不然删不掉
+  vid.pause();
+  vid.removeAttribute('src');
+  vid.load();
+  delete vid.dataset.src;
+  stage.classList.remove('show');
+  let ok = false, err = '';
+  for (let i = 0; i < 3 && !ok; i++) {
+    try { await api('/api/delete', { f: c.name }); ok = true; }
+    catch (e) { err = e.message; await new Promise(r => setTimeout(r, 300)); }
+  }
+  if (!ok) { note(err); loadCurrent(); return; }
+  note(tr('已删除', 'Deleted'));
+  O.items.splice(O.idx, 1);
+  O.idx = clamp(O.idx, 0, Math.max(0, O.items.length - 1));
+  if (O.mode === 'viewer') closeViewer();
+  loadCurrent();
+}
+// 前往媒体相册：程序收起这里、让游戏继续，然后打开主窗口的片段列表
+function goGallery() {
+  if (O.leaving) return;
+  O.leaving = true;
+  post({ a: 'gallery' });
+  setTimeout(() => { O.leaving = false; }, 1200);      // 万一没回音
+}
+
+// ------------------------------------------------------------ 操作（手柄、键盘、鼠标都走这里）
+function act(k, repeat) {
+  if (!O.open || O.leaving) return;
+  if (O.confirm) {
+    if (k === 'left' || k === 'right') { O.confirm.focus = O.confirm.focus === 'ok' ? 'cancel' : 'ok'; renderConfirm(); }
+    else if (k === 'ok' && !repeat) { if (O.confirm.focus === 'ok') doDelete(); else closeConfirm(); }
+    else if (k === 'back') closeConfirm();
+    return;
+  }
+  if (O.mode === 'panel') {
+    poke();
+    const pf = O.pfocus;
+    switch (k) {
+      case 'up': O.pfocus = pf === 'gal' ? O.lastAct : 'tile'; break;
+      case 'down': O.pfocus = pf === 'tile' ? O.lastAct : 'gal'; break;
+      case 'left': if (pf === 'del') O.pfocus = 'fav'; break;
+      case 'right': if (pf === 'fav') O.pfocus = 'del'; break;
+      case 'ok':
+        if (repeat) break;
+        if (pf === 'tile') openViewer();
+        else if (pf === 'fav') toggleFav();
+        else if (pf === 'del') askDelete();
+        else goGallery();
+        break;
+      case 'back': if (!repeat) goBack(); break;
+      case 'prev': step(-1); break;
+      case 'next': step(1); break;
+    }
+    if (O.pfocus === 'fav' || O.pfocus === 'del') O.lastAct = O.pfocus;
+    renderPanel();
+    return;
+  }
+  // 大窗口
+  if (!O.ctl) {
+    switch (k) {
+      // 往上、往下都调出进度条，停在上次收起时选中的那一项。按住不放不算（往下收起后手还没松开，不能马上又弹出来）
+      case 'up': case 'down': if (!repeat) showCtl(); break;
+      case 'left': case 'right': showCtl('play'); seekBy(k === 'left' ? -1 : 1, repeat); break;
+      case 'ok': if (!repeat) togglePlay(); break;
+      case 'back': if (!repeat) closeViewer(); break;
+      case 'prev': step(-1); break;
+      case 'next': step(1); break;
+    }
+    return;
+  }
+  bumpCtl();
+  switch (k) {
+    // 往上：在收藏、删除那一排时回到进度条；已经在进度条上，再往上就收起。按住不放不算再往上
+    case 'up': if (O.vfocus !== 'play') O.vfocus = 'play'; else if (!repeat) { hideCtl(); return; } break;
+    // 往下一次走一步：第一下从进度条到收藏、删除那一排（落在收藏上），在这一排再往下才收起。
+    // 按住不放不算再往下（不然停得久一点就会连着收起）
+    case 'down': if (O.vfocus === 'play') O.vfocus = 'fav'; else if (!repeat) { hideCtl(); return; } break;
+    case 'left': if (O.vfocus === 'play') seekBy(-1, repeat); else if (O.vfocus === 'del') O.vfocus = 'fav'; break;
+    case 'right': if (O.vfocus === 'play') seekBy(1, repeat); else if (O.vfocus === 'fav') O.vfocus = 'del'; break;
+    case 'ok':
+      if (repeat) break;
+      if (O.vfocus === 'play') togglePlay();
+      else if (O.vfocus === 'fav') toggleFav();
+      else askDelete();
+      break;
+    case 'back': if (!repeat) hideCtl(); break;
+    case 'prev': step(-1); break;
+    case 'next': step(1); break;
+  }
+  renderCtl();
+}
+// 卡片上返回：程序决定回菜单还是回游戏，然后发 hide 过来
+function goBack() {
+  O.leaving = true;
+  post({ a: 'back' });
+  setTimeout(() => { O.leaving = false; }, 1200);      // 万一没回音
+}
+
+// ---- 手柄：程序送来按着的键和左摇杆。方向键和摇杆按住时一会儿之后连发
+const DIRS = ['Up', 'Down', 'Left', 'Right'];
+// 大窗口里停在播放键上（或控制藏着）时，摇杆左右用来拖动进度，不算方向键
+const stickScrubs = () => O.mode === 'viewer' && !O.confirm && (!O.ctl || O.vfocus === 'play');
+function dirOn(b, d) {
+  if (b & PB[d]) return true;
+  if ((d === 'Left' || d === 'Right') && stickScrubs()) return false;
+  if (O.scrub && (d === 'Up' || d === 'Down')) return false;      // 正用摇杆拖进度：手偏上偏下不算
+  return !!(b & PB['Stick' + d]);
+}
+function onPad(m) {
+  const prev = O.b, b = m.b >>> 0;
+  O.b = b;
+  O.lx = +m.lx || 0;
+  O.ly = +m.ly || 0;
+  if (!O.open) return;
+  const now = performance.now();
+  for (const d of DIRS) {
+    // 「按着没有」以当初判定按下时为准（记在 O.dirs 里），不拿上一份报文按现在的情况重算：
+    // 摇杆往右在按钮那一排算方向、在进度条上算拖进度，推着不放时情况变了，重算会漏掉松开，那个方向就一直连发下去
+    const was = !!O.dirs[d], is = dirOn(b, d);
+    if (is && !was) { O.dirs[d] = true; act(d.toLowerCase(), false); O.held[d] = now + 400; }
+    else if (!is && was) { delete O.dirs[d]; delete O.held[d]; }
+  }
+  const down = b & ~prev;
+  if (down & PB.Cross) act('ok', false);
+  if (down & PB.Circle) act('back', false);
+  if (down & PB.L1) act('prev', false);
+  if (down & PB.R1) act('next', false);
+}
+// 摇杆拖动进度：推得越远走得越快，松开后停在那里（拖之前在放的话接着放）
+function scrubTick(dt) {
+  const x = O.lx;
+  const live = O.open && stickScrubs() && playable() && vid.duration > 0;
+  if (O.scrub && (!live || Math.abs(x) < 0.2)) {
+    const s = O.scrub;
+    O.scrub = null;
+    seekTo(s.t);
+    if (s.wasPlaying) vid.play().catch(() => {});
+    renderCtl();
+    if (O.ctl) bumpCtl();
+    return;
+  }
+  // 开始拖：左右要多于上下，并且这样横着保持 0.1 秒。往下拨摇杆时手指常先带一点左右（几十毫秒），不能当成拖进度
+  const sideways = live && Math.abs(x) >= 0.3 && Math.abs(O.ly) < Math.abs(x);
+  if (!O.scrub) {
+    if (!sideways) { O.scrubArm = 0; return; }
+    const now = performance.now();
+    if (!O.scrubArm) O.scrubArm = now;
+    if (now - O.scrubArm < 100) return;
+  } else if (!live || Math.abs(x) < 0.3) return;
+  if (!O.scrub) {
+    O.scrub = { t: vid.currentTime || 0, wasPlaying: !vid.paused, sentAt: 0 };
+    vid.pause();
+    showCtl('play');
+  }
+  // 推到底时每秒走片段长度的四分之一（至少 3 秒、至多 90 秒）：长短片段都好控制
+  const k = (Math.abs(x) - 0.25) / 0.75, rate = Math.sign(x) * k * k * clamp(vid.duration / 4, 3, 90);
+  O.scrub.t = clamp(O.scrub.t + rate * dt, 0, Math.max(0, vid.duration - 0.05));
+  const now = performance.now();
+  if (now - O.scrub.sentAt > 70) { O.scrub.sentAt = now; vid.currentTime = O.scrub.t; }
+  bumpCtl();
+  renderCtl();
+}
+let lastFrame = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (O.open) {
+    for (const d in O.held) {
+      // 连发之前再确认一次这个方向现在还算按着（比如刚从按钮那一排回到进度条，摇杆往右就不再是方向了）
+      if (!dirOn(O.b, d)) { delete O.held[d]; delete O.dirs[d]; continue; }
+      if (now >= O.held[d]) { act(d.toLowerCase(), true); O.held[d] = now + 110; }
+    }
+    scrubTick(dt);
+    if (O.mode === 'viewer') { if (O.ctl) renderCtl(); }
+    else renderTile();
+  }
+  $('expand').classList.toggle('on', O.open && O.mode === 'panel' && !O.confirm && O.pfocus === 'tile' && showing() && now < O.expandUntil);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+for (const ev of ['play', 'pause', 'ended']) vid.addEventListener(ev, renderCtl);
+
+// ---- 键盘
+addEventListener('keydown', e => {
+  if (!O.open) return;
+  const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', Backspace: 'back',
+    PageUp: 'prev', PageDown: 'next', q: 'prev', Q: 'prev', e: 'next', E: 'next' };
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (O.mode === 'viewer' && !O.confirm) togglePlay();
+    else act('ok', e.repeat);
+    return;
+  }
+  if ((e.key === 'Delete') && !O.confirm) { e.preventDefault(); askDelete(); return; }
+  if ((e.key === 'f' || e.key === 'F') && !O.confirm) { e.preventDefault(); toggleFav(); return; }
+  const k = map[e.key];
+  if (!k) return;
+  e.preventDefault();
+  act(k, e.repeat);
+});
+
+// ---- 鼠标
+function pointToFocus(id) {
+  if (O.mode === 'panel') { O.pfocus = id; if (id === 'fav' || id === 'del') O.lastAct = id; }
+  else { O.vfocus = id; showCtl(); }
+  renderPanel();
+  renderCtl();
+}
+stage.addEventListener('mouseenter', () => { if (O.mode === 'panel' && !O.confirm) { O.pfocus = 'tile'; poke(); renderPanel(); } });
+stage.addEventListener('mousemove', () => { if (O.mode === 'panel' && !O.confirm) poke(); });
+stage.addEventListener('click', () => {
+  if (!O.open || O.confirm) return;
+  if (O.mode === 'panel') openViewer();
+  else togglePlay();
+});
+ctl.addEventListener('click', e => { if (e.target === ctl && O.open && !O.confirm) togglePlay(); });      // 控制调出来时点在画面上
+for (const id of ['pFav', 'vFav']) {
+  $(id).addEventListener('mouseenter', () => { if (!O.confirm) pointToFocus('fav'); });
+  $(id).addEventListener('click', () => { if (!O.confirm) toggleFav(); });
+}
+for (const id of ['pDel', 'vDel']) {
+  $(id).addEventListener('mouseenter', () => { if (!O.confirm) pointToFocus('del'); });
+  $(id).addEventListener('click', () => { if (!O.confirm) askDelete(); });
+}
+$('gal').addEventListener('mouseenter', () => { if (!O.confirm && O.mode === 'panel') pointToFocus('gal'); });
+$('gal').addEventListener('click', () => { if (!O.confirm) goGallery(); });
+$('vPlay').addEventListener('mouseenter', () => { if (!O.confirm) pointToFocus('play'); });
+for (const id of ['pgL', 'vL']) $(id).addEventListener('click', () => { if (!O.confirm) step(-1); });
+for (const id of ['pgR', 'vR']) $(id).addEventListener('click', () => { if (!O.confirm) step(1); });
+$('cfOk').addEventListener('click', doDelete);
+$('cfCancel').addEventListener('click', closeConfirm);
+$('cfOk').addEventListener('mouseenter', () => { if (O.confirm) { O.confirm.focus = 'ok'; renderConfirm(); } });
+$('cfCancel').addEventListener('mouseenter', () => { if (O.confirm) { O.confirm.focus = 'cancel'; renderConfirm(); } });
+// 点在卡片 / 大窗口外面：返回
+root.addEventListener('mousedown', e => {
+  if (!O.open || O.confirm || e.button !== 0) return;
+  if (e.target === root) { if (O.mode === 'viewer') closeViewer(); else goBack(); }
+});
+addEventListener('contextmenu', e => e.preventDefault());
+// 大窗口里动鼠标：调出控制
+let lastMouse = '';
+addEventListener('mousemove', e => {
+  const p = e.screenX + ',' + e.screenY;
+  if (p === lastMouse) return;
+  lastMouse = p;
+  if (O.open && O.mode === 'viewer' && !O.confirm) { if (!O.ctl) showCtl(); else bumpCtl(); }
+});
+// 进度条：按下、拖动。按在播放键上不动就松开 = 播放 / 暂停，按住拖 = 拖进度
+const bar = $('vBar');
+function barSeek(x) { const r = bar.getBoundingClientRect(); seekTo(clamp((x - r.left) / r.width, 0, 1) * (vid.duration || 0)); }
+bar.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !playable() || O.confirm) return;
+  const onKnob = $('vPlay').contains(e.target);
+  O.barDrag = { wasPlaying: !vid.paused, knob: onKnob, x0: e.clientX, moved: !onKnob };
+  try { bar.setPointerCapture(e.pointerId); } catch (_) { /* 也能拖 */ }
+  if (!onKnob) { vid.pause(); barSeek(e.clientX); }
+  e.preventDefault();
+});
+bar.addEventListener('pointermove', e => {
+  const g = O.barDrag;
+  if (!g) return;
+  if (!g.moved && Math.abs(e.clientX - g.x0) > 4) { g.moved = true; vid.pause(); }
+  if (g.moved) barSeek(e.clientX);
+});
+for (const ev of ['pointerup', 'pointercancel']) bar.addEventListener(ev, () => {
+  const g = O.barDrag;
+  if (!g) return;
+  O.barDrag = null;
+  if (!g.moved) { if (ev === 'pointerup') togglePlay(); }
+  else if (g.wasPlaying) vid.play().catch(() => {});
+  bumpCtl();
+  renderCtl();
+});
+
+// ------------------------------------------------------------ 程序发来的
+async function onShow(m) {
+  O.open = true;
+  O.leaving = false;
+  O.from = m.from || 'quick';
+  // 换片段的两个键：Xbox 手柄上叫 LB / RB
+  const xb = m.pad === 'xbox';
+  $('pgL').textContent = $('vL').textContent = xb ? 'LB' : 'L1';
+  $('pgR').textContent = $('vR').textContent = xb ? 'RB' : 'R1';
+  O.mode = 'panel';
+  O.pfocus = 'tile';
+  O.lastAct = 'fav';
+  O.vfocus = 'play';
+  O.ctl = false;
+  O.confirm = null;
+  O.scrub = null;
+  O.barDrag = null;
+  O.held = {}; O.dirs = {};
+  O.b = (m.b >>> 0) || 0;      // 这会儿正按着的键（比如选时长的 ✕）不算新按下
+  O.save = m.save || null;
+  O.loading = true;
+  releaseHold();
+  poke();
+  clearTimeout(O.tuiTimer);
+  $('confirm').hidden = true;
+  $('confirm').classList.remove('show');
+  // 一切先回到"还没出来"的样子（不带动画），再让卡片滑进来
+  root.classList.add('noanim');
+  panel.classList.remove('in', 'away');
+  tui.classList.remove('in', 'away');
+  $('veil').classList.remove('on');
+  stage.classList.remove('big', 'show', 'swap');
+  ctl.classList.remove('show');
+  root.classList.remove('out');
+  rebuild([], null);
+  layout();
+  renderPanel();
+  renderCtl();
+  void root.offsetWidth;
+  root.classList.remove('noanim');
+  // 窗口刚显示出来，浏览器组件要一两帧才恢复出画面：等它真的出了画面再开始滑入，免得动画的头几帧被吞掉、看起来一跳
+  requestAnimationFrame(() => requestAnimationFrame(() => { panel.classList.add('in'); tui.classList.add('in'); $('veil').classList.add('on'); placeStage(); }));
+  const s = O.save;
+  refreshList(s && !s.running && !s.error ? s.name : null, true);
+}
+// 保存的进展：存好了就换成刚存下的那个片段
+async function onSave(s) {
+  const was = O.save || {};
+  O.save = s;
+  if (!O.open) return;
+  if (s.running || s.error) {
+    if (!O.items.length || !O.items[0].pending) { O.items.unshift({ pending: true }); O.idx = 0; loadCurrent(); }
+    renderPanel();
+    return;
+  }
+  // 存好了：等列表里有了这个文件再换上（还停在"正在保存"那一格上的话就选中它）
+  if (was.running || (O.items[0] && O.items[0].pending)) refreshList(s.error ? null : s.name, O.idx === 0);
+}
+function onHide() {
+  if (!O.open) { post({ a: 'hidden' }); return; }
+  O.open = false;
+  O.held = {}; O.dirs = {};
+  clearTimeout(O.ctlTimer);
+  clearTimeout(O.tuiTimer);
+  panel.classList.remove('in');
+  tui.classList.remove('in');
+  placeStage();
+  root.classList.add('out');
+  updateTip();
+  setTimeout(() => {
+    if (O.open) return;
+    vid.pause();
+    vid.removeAttribute('src');
+    vid.load();
+    delete vid.dataset.src;
+    releaseHold();
+    stage.classList.remove('show', 'big');
+    post({ a: 'hidden' });
+  }, 220);
+}
+if (window.chrome && window.chrome.webview) window.chrome.webview.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.t === 'show') onShow(m);
+  else if (m.t === 'hide') onHide();
+  else if (m.t === 'save') onSave(m.save || {});
+  else if (m.t === 'pad') onPad(m);
+});
+layout();
+post({ a: 'ready' });
+
+// 给自动化测试用
+window.__ov = { O, act, onShow, onSave, onHide, onPad, layout };
+})();
+</script>
+</body>
+</html>

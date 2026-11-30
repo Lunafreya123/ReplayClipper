@@ -9,7 +9,7 @@
 ; Keep AppVersion below in step with "AppVersion" in ..\src\Program.cs.
 
 #define AppName "Replay Clipper"
-#define AppVersion "2.0.2"
+#define AppVersion "2.1.0"
 #define AppExe "ReplayClipper.exe"
 #define AppDir ".."
 ; The app holds this mutex for as long as it runs, also while it is only an icon in the notification area.

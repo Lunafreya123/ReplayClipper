@@ -103,6 +103,16 @@ namespace ReplayClipper
             try { SetProcessDPIAware(); } catch { }
         }
 
+        // 浏览器组件的运行环境。主窗口和手柄的片段卡片（Overlay.cs）各在自己的线程上建一个，但用同一个数据文件夹，
+        // 所以参数必须一模一样（不一样的话后建的那个起不来），共用同一个浏览器进程。
+        static System.Threading.Tasks.Task<CoreWebView2Environment> CreateWebViewEnvironment()
+        {
+            string args = "--autoplay-policy=no-user-gesture-required";
+            string dbg = Environment.GetEnvironmentVariable("REPLAYCLIP_DEBUG_PORT");
+            if (!string.IsNullOrEmpty(dbg)) args += " --remote-debugging-port=" + dbg + " --remote-allow-origins=*";
+            return CoreWebView2Environment.CreateAsync(null, Path.Combine(DataDir, "webview"), new CoreWebView2EnvironmentOptions(args));
+        }
+
         // 打开自己的窗口并一直运行到它关闭。返回 false 表示这种方式用不了。
         static bool RunHostWindow(string url)
         {
@@ -506,11 +516,8 @@ namespace ReplayClipper
             {
                 try
                 {
-                    string args = "--autoplay-policy=no-user-gesture-required";
                     string dbg = Environment.GetEnvironmentVariable("REPLAYCLIP_DEBUG_PORT");
-                    if (!string.IsNullOrEmpty(dbg)) args += " --remote-debugging-port=" + dbg + " --remote-allow-origins=*";
-                    var options = new CoreWebView2EnvironmentOptions(args);
-                    CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DataDir, "webview"), options);
+                    CoreWebView2Environment env = await CreateWebViewEnvironment();
                     await web.EnsureCoreWebView2Async(env);
 
                     CoreWebView2Settings st = web.CoreWebView2.Settings;

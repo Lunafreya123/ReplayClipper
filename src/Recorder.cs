@@ -57,6 +57,10 @@ namespace ReplayClipper
 
         class RecSaved { public double Duration; public long Size; }
 
+        // 某一刻缓存里的全部画面（"定格"）：之后可以从里面取最后若干秒存成片段，片段就结束在定格的那一刻，而不是保存的那一刻。
+        // 手柄菜单用它：按下按键时定格，在菜单里选好时长再保存（见 CaptureMenu.cs）。
+        class RecSnapshot { public double Seconds; public object Handle; }
+
         interface IEngine : IDisposable
         {
             List<RecEncoder> Probe();                          // 这台电脑上能用的编码器；可能要几秒钟
@@ -65,6 +69,12 @@ namespace ReplayClipper
             RecStatus Status { get; }                          // 现成的状态，不会卡住
             // seconds = 0：缓存里有多少存多少。存完才返回；progress 一路报进度（0 到 1，可以为 null），是在保存的那个线程上调的
             RecSaved SaveLast(int seconds, string destPath, Action<double> progress);
+            // 定格：很快，不写文件。之后要么 SaveSnapshot（存它的最后 seconds 秒，0 = 全部；存完就用掉了，keep 时还能再存，
+            // 最后仍要 ReleaseSnapshot），要么 ReleaseSnapshot。定格住的画面保留五分钟，KeepSnapshot 再续五分钟。
+            RecSnapshot Snapshot();
+            RecSaved SaveSnapshot(RecSnapshot snap, int seconds, string destPath, Action<double> progress, bool keep);
+            void KeepSnapshot(RecSnapshot snap);
+            void ReleaseSnapshot(RecSnapshot snap);
             event Action Changed;                              // 状态变了（可能在任何线程上）
         }
 
@@ -165,6 +175,40 @@ namespace ReplayClipper
                     return r;
                 }
                 catch (EngineException ex) { throw new RecorderError(ex.Code, ex.Message); }
+            }
+
+            public RecSnapshot Snapshot()
+            {
+                try
+                {
+                    EngineClient.Snapshot s = Client.TakeSnapshot();
+                    var r = new RecSnapshot();
+                    r.Seconds = s.Seconds; r.Handle = s;
+                    return r;
+                }
+                catch (EngineException ex) { throw new RecorderError(ex.Code, ex.Message); }
+            }
+
+            public RecSaved SaveSnapshot(RecSnapshot snap, int seconds, string destPath, Action<double> progress, bool keep)
+            {
+                try
+                {
+                    SaveResult s = Client.SaveFrom((EngineClient.Snapshot)snap.Handle, seconds, destPath, progress, keep);
+                    var r = new RecSaved();
+                    r.Duration = s.Duration; r.Size = s.Size;
+                    return r;
+                }
+                catch (EngineException ex) { throw new RecorderError(ex.Code, ex.Message); }
+            }
+
+            public void KeepSnapshot(RecSnapshot snap)
+            {
+                try { Client.Hold((EngineClient.Snapshot)snap.Handle); } catch { }
+            }
+
+            public void ReleaseSnapshot(RecSnapshot snap)
+            {
+                try { Client.Release((EngineClient.Snapshot)snap.Handle); } catch { }
             }
 
             public void Dispose()
@@ -276,6 +320,24 @@ namespace ReplayClipper
                     return r;
                 }
             }
+
+            public RecSnapshot Snapshot()
+            {
+                RecStatus st = Status;
+                if (!st.Recording) throw new RecorderError("not_recording", null);
+                if (st.BufferedSeconds < 1) throw new RecorderError("nothing_buffered", null);
+                var r = new RecSnapshot();
+                r.Seconds = st.BufferedSeconds;
+                return r;
+            }
+
+            public RecSaved SaveSnapshot(RecSnapshot snap, int seconds, string destPath, Action<double> progress, bool keep)
+            {
+                return SaveLast(seconds <= 0 ? (int)snap.Seconds : (int)Math.Min(seconds, snap.Seconds), destPath, progress);
+            }
+
+            public void KeepSnapshot(RecSnapshot snap) { }
+            public void ReleaseSnapshot(RecSnapshot snap) { }
 
             public RecSaved SaveLast(int seconds, string destPath, Action<double> progress)
             {
@@ -1065,9 +1127,17 @@ namespace ReplayClipper
         // 保存最近 seconds 秒的画面。点界面上的时长、按快捷键、点托盘菜单，走的都是这一个入口。
         // 不短于回放时长的时长，存的是缓存里的全部。片段的名字：Replay 日期 时间 (3min).mp4；存的是全部时不带括号。
         // onProgress：存了一秒以上以后，进度（0 到 1）变了就告诉它一声。
-        static async Task<Dictionary<string, object>> SaveRecent(int seconds, string source, Action<double> onProgress = null)
+        // snap：不从"现在"往回数，而是从这个定格里取（定格在这里用掉：存成了、没存成都不用再还）。
+        // keepSnap：定格还归调用的一方（之后还能再从它存，用完由那边还）。
+        static async Task<Dictionary<string, object>> SaveRecent(int seconds, string source, Action<double> onProgress = null, RecSnapshot snap = null, bool keepSnap = false)
         {
-            if (!await SaveSem.WaitAsync(0)) throw new ApiError(409, Tr("上一次保存尚未完成。", "The previous save hasn't finished yet."));
+            RecSnapshot keep = keepSnap ? snap : null;
+            if (keepSnap) snap = null;      // 下面"用掉 / 还回去"的那些都不碰它
+            if (!await SaveSem.WaitAsync(0))
+            {
+                if (snap != null) { try { EnsureEngine().ReleaseSnapshot(snap); } catch { } }
+                throw new ApiError(409, Tr("上一次保存尚未完成。", "The previous save hasn't finished yet."));
+            }
             SavingSeconds = seconds;
             long started = DateTime.UtcNow.Ticks;
             lock (SaveProgressLock)
@@ -1101,7 +1171,13 @@ namespace ReplayClipper
                 string stamp = "Replay " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", Inv);
                 string dst = UniquePath(Folder, stamp + (whole ? "" : " (" + SpanLabel(seconds) + ")"), ".mp4");
                 RecSaved saved;
-                try { saved = await Task.Run(() => engine.SaveLast(whole ? 0 : seconds, dst, progress)); }
+                try
+                {
+                    RecSnapshot from = keep ?? snap;
+                    snap = null;      // 交给录制组件了：它那边存完会放掉（keep 的除外）
+                    saved = await Task.Run(() => from != null ? engine.SaveSnapshot(from, whole ? 0 : seconds, dst, progress, keep != null)
+                                                              : engine.SaveLast(whole ? 0 : seconds, dst, progress));
+                }
                 catch (RecorderError ex)
                 {
                     Log("save failed: " + ex.Code + " " + ex.Message);
@@ -1138,6 +1214,7 @@ namespace ReplayClipper
             }
             finally
             {
+                if (snap != null) { try { EnsureEngine().ReleaseSnapshot(snap); } catch { } }      // 还没交出去就出了错（比如录制没开着）
                 lock (SaveProgressLock)
                 {
                     Interlocked.Exchange(ref SaveStartedTicks, 0);

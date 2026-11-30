@@ -23,7 +23,8 @@ if exist "%~dp0src\app.manifest" set MANIFEST=/win32manifest:"%~dp0src\app.manif
   /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
   /r:"%~dp0Microsoft.Web.WebView2.Core.dll" /r:"%~dp0Microsoft.Web.WebView2.WinForms.dll" ^
   "%~dp0src\Program.cs" "%~dp0src\Host.cs" "%~dp0src\Background.cs" "%~dp0src\Recorder.cs" ^
-  "%~dp0src\Engine.cs" "%~dp0src\LegacyObs.cs" "%~dp0src\Uninstall.cs"
+  "%~dp0src\Engine.cs" "%~dp0src\LegacyObs.cs" "%~dp0src\Uninstall.cs" ^
+  "%~dp0src\Gamepad.cs" "%~dp0src\CaptureMenu.cs" "%~dp0src\Overlay.cs"
 if errorlevel 1 exit /b %ERRORLEVEL%
 "%CSC%" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ ^
   /out:"%~dp0Uninstall.exe" %ICON% %MANIFEST% "%~dp0src\UninstallStub.cs"

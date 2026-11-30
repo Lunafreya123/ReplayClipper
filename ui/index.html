@@ -146,12 +146,143 @@ body.inactive .wincap button:not(:hover), body.inactive .appbar .brand { color: 
 .appbar .brand { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text); }
 .appbar .back { margin-left: -8px; margin-right: 4px; }
 
+/* ---------- 侧边栏：主页、手柄 ---------- */
+/* 窄条导航（图标在上、名称在下），选中的那一项左边有一小段强调色。打开片段时收起，把宽度让给时间轴。 */
+.shell { flex: 1; min-height: 0; display: flex; }
+.rail { flex: none; width: 76px; padding: 4px 6px 12px; display: flex; flex-direction: column; gap: 4px; }
+.rail-item {
+  position: relative; height: 58px; border: 0; border-radius: 6px; background: transparent; color: var(--text2); cursor: default;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 16px;
+  transition: background .083s var(--ease), color .083s var(--ease);
+}
+.rail-item:hover { background: var(--ctrl); color: var(--text); }
+.rail-item:active { background: var(--ctrl-press); color: var(--text2); }
+.rail-item.on { background: var(--ctrl); color: var(--text); }
+.rail-item.on::before { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 16px; margin-top: -8px; border-radius: 2px; background: var(--accent); }
+
 /* ---------- 页面 ---------- */
-.page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#home { overflow-y: auto; padding: 8px 36px 36px; gap: 28px; }
-#home::-webkit-scrollbar, .dialog-body::-webkit-scrollbar { width: 14px; }
-#home::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .3); border-radius: 7px; border: 5px solid transparent; background-clip: padding-box; }
-#home::-webkit-scrollbar-thumb:hover, .dialog-body::-webkit-scrollbar-thumb:hover { border-width: 4px; }
+.page { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 版式：内容一律从左边、紧挨着导航栏排起（和标题栏、导航栏对齐，不悬在中间）。窗口变宽时，用得上宽度的东西才变宽：
+   主页的片段网格铺满整行、卡片等宽拉伸，右边缘对齐；手柄页是一栏，最宽 1052px（文字多的设置卡片不跟着无限拉长）。 */
+#home { overflow-y: auto; padding: 8px 36px 36px 12px; gap: 28px; }
+#home::-webkit-scrollbar, #pads::-webkit-scrollbar, .dialog-body::-webkit-scrollbar { width: 14px; }
+#home::-webkit-scrollbar-thumb, #pads::-webkit-scrollbar-thumb, .dialog-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .3); border-radius: 7px; border: 5px solid transparent; background-clip: padding-box; }
+#home::-webkit-scrollbar-thumb:hover, #pads::-webkit-scrollbar-thumb:hover, .dialog-body::-webkit-scrollbar-thumb:hover { border-width: 4px; }
+
+/* 手柄页（设备即界面）：标题行贴着导航栏从左排起；下面一块「展台」吃满剩下的宽和高。手柄是主角，随展台缩放；
+   设置是两枚标签，贴在它管的部位旁边，用引线连过去（保存菜单连着打开菜单的键，灯带连着灯带）；名称、连接、电量是手柄下方的铭牌。
+   标签和铭牌不缩放，位置由 padLayout() 按手柄的大小算；展台窄到两边放不下标签时，标签排到铭牌下面（紧凑排法，没有引线）。设置改了立即生效 */
+#pads { overflow-y: auto; padding: 8px 36px 24px 12px; }
+.pp-head { flex: none; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; }
+.pp-head .caption { color: var(--text3); }
+.rec .dot.off { background: var(--text3); }
+.pp-stage { flex: 1 0 auto; position: relative; overflow: hidden; min-height: 520px; margin-top: 16px; border-radius: var(--r-card); background: rgba(0, 0, 0, .14); border: 1px solid rgba(255, 255, 255, .045); }
+.pp-stage.compact { flex: none; }
+.pp-device { position: absolute; left: 0; top: 0; width: 600px; transition: opacity .2s; }
+.pp-stage.off .pp-device { opacity: .28; }
+.pp-art { display: block; width: 100%; height: auto; overflow: visible; }
+/* 引线：实心中灰（半透明的白线压在白色机身上看不见）；改键时变成强调色 */
+.pp-leaders { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.pp-leaders path { fill: none; stroke: #8c8c8c; stroke-width: 1.25; }
+.pp-leaders circle { fill: #fff; stroke: var(--bg); stroke-width: 1.5; }
+.pp-leaders .hot path { stroke: var(--accent); }
+.pp-leaders .hot circle { fill: var(--accent); }
+/* 标签 */
+.pp-tag { position: absolute; left: 0; top: 0; width: 288px; padding: 8px 16px 14px; border-radius: var(--r-card); background: #2b2b2b;
+  border: 1px solid rgba(255, 255, 255, .06); box-shadow: 0 2px 4px rgba(0, 0, 0, .14); transition: opacity .2s, border-color .2s; }
+.pp-tag.dim { opacity: .38; pointer-events: none; }
+.pp-tag.hot { border-color: var(--accent); }
+.pp-tag-h { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.pp-tag-t { font-weight: 600; white-space: nowrap; }
+.pp-tag-v { color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-tag .caption { margin-top: 2px; }
+.pp-tag .note { margin-top: 8px; }
+.pp-sep { height: 1px; background: var(--divider); margin: 12px 0 4px; }
+.pp-keyrow { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-top: 4px; }
+/* 按键：图标直接排开，不加框；组合键之间用「+」连接（手柄页的呼出键、改键时按住的键、主页的「或双击」都是这一种） */
+.keys { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
+.keys .plus { color: var(--text3); }
+.pp-tag .keys svg { width: 28px; height: 28px; }
+button.keys { flex: none; padding: 2px 4px; border: 0; border-radius: var(--r-ctrl); background: transparent; }
+button.keys:hover { background: var(--ctrl); }
+.pp-wait { flex: none; width: 28px; height: 28px; border-radius: 6px; border: 1px dashed rgba(255, 255, 255, .4); display: inline-grid; place-items: center; color: var(--text3); }
+.pp-quick { flex: none; width: 112px; }
+.pp-risk { display: flex; align-items: center; gap: 6px; }
+.pp-risk > svg { width: 14px; height: 14px; color: var(--warn); }
+.pp-info { flex: none; width: 20px; height: 20px; border: 0; padding: 0; border-radius: 10px; background: transparent; color: var(--text3); display: inline-grid; place-items: center; }
+.pp-info:hover { background: var(--ctrl); color: var(--text); }
+.pp-info svg { width: 16px; height: 16px; }
+/* 改键时的说明：同说明气泡，左边关键词、右边一句话 */
+.pp-steps { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--divider); font-size: 12px; line-height: 18px; color: var(--text2); }
+.pp-steps dt { color: var(--text); font-weight: 600; white-space: nowrap; }
+.pp-steps dd { margin: 0; }
+.pp-steps .dim { color: var(--text3); font-weight: 400; }
+.pp-tag .ring { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: ppSpin .8s linear infinite; }
+@keyframes ppSpin { to { transform: rotate(360deg); } }
+.pp-chip { min-height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; border: 1px solid var(--stroke); background: var(--ctrl); color: var(--text2); white-space: nowrap; }
+.pp-chip:hover { background: var(--ctrl-hover); }
+.pp-chip.on { border-color: var(--accent); color: var(--accent-text); background: rgba(96, 205, 255, .1); }
+/* 铭牌：手柄正下方 */
+.pp-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; white-space: nowrap; }
+.pp-plate-st { display: flex; align-items: center; gap: 8px; color: var(--text2); }
+.pp-plate-st .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.pp-plate .mid { color: var(--text3); }
+.pp-plate .lead { color: var(--text2); }
+.pp-plate .caption { color: var(--text3); }
+/* 实时读数：摇杆离开中心、扳机按下时出现在那个部位旁边，回到静止 1.5 秒后淡出 */
+.pp-read { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: var(--r-ctrl); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none;
+  background: rgba(32, 32, 32, .9); border: 1px solid var(--stroke); transform: translate(-50%, 0); opacity: 0; transition: opacity .3s; }
+.pp-read.show { opacity: 1; transition-duration: .08s; }
+.pp-read b { font-weight: 400; color: var(--text3); margin-right: 4px; }
+/* 说明气泡：点 ⓘ 才出来。标题、一句话讲它是做什么的，下面是「关键词 — 说明」的对照行，扫一眼就能抓住重点 */
+.pp-tip { position: absolute; z-index: 5; width: 340px; padding: 14px 16px 16px; border-radius: var(--r-card); background: #2c2c2c;
+  border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 8px 16px rgba(0, 0, 0, .3); font-size: 12px; line-height: 18px; color: var(--text2); }
+.pp-tip strong { display: block; font-size: 14px; line-height: 20px; color: var(--text); }
+.pp-tip .lead { margin-top: 2px; color: var(--text3); }
+.pp-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--divider); }
+.pp-tip dt { color: var(--text); font-weight: 600; white-space: nowrap; }
+.pp-tip dd { margin: 0; }
+.pp-tip .warn { color: var(--warn); }
+/* 灯条：没连上（或选了关灯）时画成灭的，连上时亮（颜色跟设置走，见 paintLightBar）。图里的路径自带 display，所以要 !important */
+.pp-art [data-led="off"] { display: inline !important; }
+.pp-art [data-led="on"], .pp-art [data-led="mute"] { display: none !important; }
+.pp-art.live:not(.lightoff) [data-led="on"] { display: inline !important; }
+.pp-art.live:not(.lightoff) [data-led="off"] { display: none !important; }
+/* 打开保存菜单的那个键：浅蓝色底、蓝边，外面一圈慢慢明暗的光；按下时和别的键一样整个变蓝（下面 .on 的规则写在后面，盖过它） */
+.pp-art .bound [data-part="color"], .pp-art [data-part="color"].bound { fill: #8fd9f7 !important; stroke: var(--accent) !important; stroke-width: 2.5px !important; stroke-opacity: 1 !important; vector-effect: non-scaling-stroke; }
+.pp-art [data-b="Touchpad"].bound { fill-opacity: .45 !important; }
+.pp-art [data-b].bound { animation: ppGlow 1.6s ease-in-out infinite alternate; }
+@keyframes ppGlow { from { filter: drop-shadow(0 0 1px rgba(96, 205, 255, .35)); } to { filter: drop-shadow(0 0 7px rgba(96, 205, 255, 1)); } }
+@media (prefers-reduced-motion: reduce) { .pp-art [data-b].bound { animation: none; filter: drop-shadow(0 0 5px rgba(96, 205, 255, .9)); } }
+.pp-art .on [data-part="color"], .pp-art [data-part="color"].on { fill: var(--accent) !important; }
+.pp-art [data-b="Touchpad"].on { fill-opacity: .9 !important; }
+.pp-art [data-touches] circle { fill: var(--accent); stroke: rgba(0, 0, 0, .6); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+/* 改键时菜单要用的键（方向键、✕、○）变淡，别的键可以直接点来选 */
+.pp-art [data-b].forbid { opacity: .16; }
+.pp-art.picking [data-b]:not(.forbid) { cursor: pointer; }
+.pp-art.picking [data-b]:not(.forbid):hover [data-part="color"] { stroke: var(--accent) !important; stroke-dasharray: 3 2; }
+.note svg.pb { display: inline-block; width: 20px; height: 20px; vertical-align: -5px; margin-right: 2px; color: var(--text); }
+/* 铭牌上的电量：电池图标按电量填满；电量低时变红；充电时电池里画一道闪电，文字只写百分比 */
+.pp-batt { display: inline-flex; align-items: center; gap: 6px; }
+.pp-batt svg { width: 22px; height: 12px; }
+.pp-batt.low { color: var(--err); }
+.pp-batt .bolt { display: none; }
+.pp-batt.chg .bolt { display: inline; }
+/* 灯带颜色：一排色块，选中的那个外面一圈强调色；「默认」是标题右边的小按钮 */
+.pp-swatches { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.pp-sw { position: relative; flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: var(--c); cursor: default; }
+.pp-sw:hover { border-color: rgba(255, 255, 255, .7); }
+.pp-sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pp-sw.dark::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; margin-left: -.75px; background: rgba(255, 255, 255, .55); transform: rotate(45deg); }
+/* 自定义颜色：一条彩虹色带（形状照灯带：细长、两头圆），圆钮是当前的颜色；选中自定义时圆钮外面一圈强调色 */
+.pp-hue { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 22px; margin: 12px 0 0; padding: 0; background: transparent; cursor: pointer; }
+.pp-hue::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #f00 0%, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00 100%); }
+.pp-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--c, #fff);
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+.pp-hue.on::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 0 0 3px var(--accent); }
+.pp-hue:focus-visible { outline: none; }
+.pp-hue:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 0 0 3px #fff; }
 
 /* 首页：保存最近的画面 */
 .capture { flex: none; }
@@ -162,13 +293,11 @@ body.inactive .wincap button:not(:hover), body.inactive .appbar .brand { color: 
 .rec { display: flex; align-items: baseline; gap: 8px; color: var(--text2); }
 .rec .dot { align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .rec .link { margin-left: 4px; }
-/* 时长按钮排成一行，最后跟着「编辑」。每个按钮宽 128 到 204px，是内容区的五分之一（减去间隔）：五个排满最宽 5 × 204 + 4 × 8 = 1052px。
-   五个按钮加上「编辑」一行放不下时，按钮们各让出一点宽度（不小于 128px），整行正好占满内容区，和下面的四张片段卡片两边对齐；
-   窗口够宽时按钮是 204px，「编辑」跟在最后一个后面。 */
-.tiles { display: flex; gap: 8px; position: relative; }
+/* 时长磁贴和下面的片段用同一套列（.grid 的写法），窗口多宽都左右对齐、铺满；最后一格是虚线的「编辑」。
+   磁贴正好排满整行、「编辑」会单独落到下一行时，「编辑」挪到标题那一行的右边（脚本判断，见 placeSlotsEdit） */
+.tiles { position: relative; }
 .tile {
-  flex: 0 1 min(204px, calc((100% - 32px) / 5)); min-width: 128px;
-  position: relative; min-height: 92px; padding: 12px 16px 14px; border-radius: var(--r-card); text-align: left;
+  position: relative; min-width: 0; min-height: 96px; padding: 14px 16px; border-radius: var(--r-card); text-align: left;
   background: var(--card); border: 1px solid var(--stroke-card); cursor: default;
   display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
   transition: background .083s var(--ease);
@@ -182,9 +311,21 @@ body.inactive .wincap button:not(:hover), body.inactive .appbar .brand { color: 
 .tile .big .u { color: var(--text2); }
 .tile:disabled .big .u { color: var(--text-dis); }
 .tile .big.plain { align-items: center; gap: 10px; }
-.tile .sub { font-size: 12px; line-height: 16px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .sub { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--text3); white-space: nowrap; overflow: hidden; }
 .tile .sub.none { color: var(--text-dis); }
 .tile:not(:disabled) .sub.bad { color: var(--err); }
+/* 快捷键画成键帽；手柄双击快速保存的那一档后面写「或双击 [手柄键]」（手柄保存开着时） */
+.kbd { flex: none; padding: 1px 6px; border-radius: var(--r-ctrl); border: 1px solid var(--stroke); border-bottom-color: rgba(255, 255, 255, .16); background: var(--ctrl); color: var(--text2); }
+.tile:disabled .kbd { color: var(--text-dis); }
+.padhint { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--text2); }
+.padhint .keys { flex: none; gap: 2px; }
+.padhint .keys svg { width: 20px; height: 20px; }
+.tile:disabled .padhint .keys { color: var(--text-dis); }
+.tile:disabled .padhint { color: var(--text-dis); }
+.tile.edit { justify-content: center; align-items: flex-start; gap: 4px; background: transparent; border: 1px dashed rgba(255, 255, 255, .16); color: var(--text2); }
+.tile.edit:hover { background: var(--ctrl); }
+.tile.edit .row { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.cap-title .cap-edit { margin-left: auto; align-self: center; }
 .tile.busy { background: var(--card-press); overflow: hidden; }
 /* 存得久的时候（一秒以上）：转圈换成百分比，按钮底边一条细细的进度 */
 .tile .big.plain { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -192,9 +333,6 @@ body.inactive .wincap button:not(:hover), body.inactive .appbar .brand { color: 
 .tile .prog i { display: block; width: 0; height: 100%; border-radius: 0 2px 2px 0; background: var(--accent); transition: width .25s linear; }
 .tile.busy.pct .big { color: var(--text2); }
 body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏览器窗口显示时进度是问来的，来得稀一些 */
-.tile-edit { flex: none; align-self: center; }
-/* 窗口比正常的最小宽度还窄时（比如用 Edge 窗口显示）：一行放不下就折行 */
-@media (max-width: 848px) { .tiles { flex-wrap: wrap; } }
 @keyframes pop { from { opacity: 0; transform: translateY(-6px); } }
 
 /* 提示条 */
@@ -208,15 +346,16 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
 .infobar.success .ico { color: var(--ok); }
 .infobar .msg { flex: 1; min-width: 0; padding: 4px 0; }
 .infobar .msg b { font-weight: 600; margin-right: 8px; }
-.capture .infobar { max-width: 1052px; }      /* 窗口再宽也只到五个时长按钮（也就是四张片段卡片）那么宽 */
 
-/* 首页：片段库 */
-.lib-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+/* 首页：片段库，按日期分组（今天 / 昨天 / 日期），卡片上只写时刻 */
+.lib-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
 .lib-head .strong { font-size: 14px; }
-/* 卡片的宽度跟着上面那排时长按钮走：四张卡片加三个间隔正好是五个按钮加四个间隔（1052px）。
-   内容区不到这么宽时固定四列，和上面那一行一起适当缩小，两边对齐；够宽以后卡片就是 254px，窗口再宽只是多排几列。
-   所以窗口变大时卡片不会变小，变小时也不会变大。 */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, min(254px, calc((100% - 36px) / 4))); gap: 12px; }
+#grid { display: flex; flex-direction: column; }
+.day-head { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 10px; }
+.day-head b { font-weight: 600; }
+/* 片段卡片（时长磁贴也用这套列）：内容区窄时固定四列，跟着缩小；够宽以后卡片至少 254px（大屏上跟着窗口宽度放大，
+   最多 360px），能放几列放几列，多出来的宽度各列平分，整行正好铺满，右边缘对齐。 */
+.grid, .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(clamp(254px, 14vw, 360px), calc((100% - 36px) / 4)), 1fr)); gap: 12px; }
 .clip {
   position: relative; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--stroke-card); overflow: hidden; cursor: default;
   transition: background .083s var(--ease);
@@ -227,6 +366,17 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
 .clip .thumb { aspect-ratio: 16 / 9; background: #0f0f0f; position: relative; }
 .clip .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .clip .len { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: var(--r-ctrl); background: rgba(0, 0, 0, .7); font-size: 12px; line-height: 16px; }
+/* 收藏：收藏过的一直显示实心的心；没收藏的，鼠标移到卡片上才出现空心的心，点一下收藏 */
+.clip .fav { position: absolute; left: 8px; bottom: 8px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; display: none; place-items: center; background: rgba(0, 0, 0, .7); color: #fff; transition: background .083s var(--ease); }
+.clip:hover .fav, .clip:focus-within .fav, .clip .fav.on { display: grid; }
+.clip .fav:hover { background: rgba(0, 0, 0, .88); }
+.clip .fav.on { color: #ff5a7a; }
+.clip .fav svg { width: 15px; height: 15px; grid-area: 1 / 1; }
+.clip .fav:active svg { transform: scale(.86); }
+.clip .fav .svg-on, .clip .fav.on .svg-off { display: none; }
+.clip .fav.on .svg-on { display: block; }
+.clip .fav.pop .svg-on { animation: favpop .32s var(--ease); }
+@keyframes favpop { 0% { transform: scale(.5); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .clip .new { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; line-height: 16px; font-weight: 600; }
 .clip .body { padding: 10px 12px 12px; }
 .clip .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -250,6 +400,34 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
 .transport .time { margin: 0 8px 0 4px; color: var(--text2); }
 .transport .time b { color: var(--text); font-weight: 400; }
 .transport .combo { width: 76px; }
+.transport .zoomgrp { display: flex; align-items: center; gap: 8px; }
+.transport .zoomgrp .caption { margin-right: -4px; }
+/* 平时的进度条：细的一条，鼠标移上去变粗、出现圆点，上方显示那一刻的画面和时间 */
+.seekbar { position: relative; height: 18px; margin: -6px 0 -8px; touch-action: none; }
+.sb-track { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; transition: top .1s, height .1s; }
+.seekbar:hover .sb-track, .seekbar.dragging .sb-track { top: 6px; height: 6px; border-radius: 3px; }
+.sb-buf { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, .16); }
+.sb-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); }
+.sb-knob { position: absolute; left: 0; top: 9px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); transform: scale(0); transition: transform .1s; pointer-events: none; }
+.seekbar:hover .sb-knob, .seekbar.dragging .sb-knob { transform: scale(1); }
+.sb-tip { position: absolute; bottom: 20px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 6px; transform: translateX(-50%);
+  background: rgba(32, 32, 32, .96); border: 1px solid rgba(0, 0, 0, .4); box-shadow: 0 8px 16px rgba(0, 0, 0, .26); pointer-events: none; }
+.sb-tip img { display: block; width: 160px; height: 90px; border-radius: 4px; background: #000; object-fit: cover; }
+.sb-tip span { font-size: 12px; line-height: 16px; padding: 0 4px 2px; }
+/* 音量按钮和它上方弹出的竖条 */
+.vol { position: relative; display: flex; }
+.vol-pop { position: absolute; left: 50%; bottom: 100%; z-index: 20; width: 48px; margin-bottom: 4px; padding: 10px 0 16px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 12px; border-radius: var(--r-card); background: #2c2c2c; border: 1px solid rgba(0, 0, 0, .4); box-shadow: 0 8px 16px rgba(0, 0, 0, .26);
+  visibility: hidden; opacity: 0; transition: opacity .1s, visibility 0s linear .3s; }
+.vol-pop::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }      /* 鼠标从按钮移到竖条的路上不算离开 */
+.vol:hover .vol-pop, .vol.active .vol-pop { visibility: visible; opacity: 1; transition: opacity .1s, visibility 0s; }
+.vol-pop .num { font-size: 12px; line-height: 16px; }
+.vol-track { position: relative; width: 4px; height: 100px; border-radius: 2px; background: rgba(255, 255, 255, .25); touch-action: none; }
+.vol-track::before { content: ""; position: absolute; inset: -8px -18px; }
+.vol-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+.vol-knob { position: absolute; left: 50%; bottom: 0; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #2c2c2c; pointer-events: none; }
+/* 画面上方的提示：音量、快进几秒、倍速播放中 */
+.osd { position: absolute; left: 50%; top: 16px; z-index: 2; padding: 6px 14px; border-radius: 6px; transform: translateX(-50%); background: rgba(0, 0, 0, .66); color: #fff; white-space: nowrap; pointer-events: none; }
 .tlwrap { padding: 0 14px; }
 .ruler { height: 18px; position: relative; font-size: 12px; line-height: 16px; color: var(--text3); }
 .ruler span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
@@ -392,6 +570,13 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
   </div>
 </header>
 
+<div class="shell">
+<!-- 侧边栏（图标由脚本填进去） -->
+<nav class="rail" id="rail">
+  <button class="rail-item on" data-page="home" aria-current="page"><span data-en="Home">主页</span></button>
+  <button class="rail-item" data-page="pads"><span data-en="Controller">手柄</span></button>
+</nav>
+
 <!-- 首页 -->
 <main class="page" id="home">
   <section class="capture">
@@ -399,6 +584,7 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
       <div class="cap-title">
         <h1 class="title" data-en="Save recent gameplay">保存最近的画面</h1>
         <div class="rec" id="rec" hidden><span class="dot"></span><span id="recText"></span><button class="link" id="btnStop" data-en="Stop">停止</button></div>
+        <button class="btn subtle cap-edit" id="btnSlotsHead" hidden title="编辑保存时长与快捷键" data-en-title="Edit save lengths and hotkeys"></button>
       </div>
       <p class="caption" id="capSub"></p>
     </div>
@@ -408,21 +594,44 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
       <button class="btn" id="capAct"></button>
       <button class="btn" id="capAct2" hidden></button>
     </div>
-    <!-- 时长按钮由脚本填在「编辑」前面 -->
-    <div class="tiles" id="tiles"><button class="btn subtle tile-edit" id="btnSlots" title="编辑保存时长与快捷键" data-en-title="Edit save lengths and hotkeys"></button></div>
+    <!-- 时长磁贴由脚本填在「编辑」前面 -->
+    <div class="tiles" id="tiles"><button class="tile edit" id="btnSlots" title="编辑保存时长与快捷键" data-en-title="Edit save lengths and hotkeys"></button></div>
   </section>
 
   <section class="library">
     <div class="lib-head">
-      <span class="strong" data-en="Clips">片段</span>
+      <h2 class="subtitle" data-en="Clips">片段</h2>
       <span class="caption" id="libMeta"></span>
     </div>
-    <div class="grid" id="grid"></div>
+    <!-- 按日期分组：每组一行标题（今天 · 5 个）加一张网格，由脚本填 -->
+    <div id="grid"></div>
     <div class="empty" id="libEmpty" hidden>
       <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="5" y="9" width="30" height="22" rx="3"/><path d="M17 15.5v9l7.5-4.5z"/></svg>
       <span class="strong" data-en="No clips yet">暂无片段</span>
       <p class="caption" id="libEmptyText" data-en="Saved clips appear here.">保存的片段将显示在此处。</p>
     </div>
+  </section>
+</main>
+
+<!-- 手柄页（设备即界面）：手柄图是整页的操作面；设置是贴在部位旁边的两枚标签，连接和电量是手柄下方的铭牌。
+     标签、铭牌、读数由脚本填，位置由 padLayout() 按手柄的大小算 -->
+<main class="page" id="pads" hidden>
+  <div class="pp-head">
+    <h1 class="title" data-en="Controller">手柄</h1>
+    <p class="caption" id="ppHint" data-en="Live controller input">实时显示手柄输入</p>
+  </div>
+  <section class="pp-stage off" id="ppStage">
+    <div class="pp-device" id="ppArt"></div>
+    <svg class="pp-leaders" id="ppLeaders" aria-hidden="true"></svg>
+    <div class="pp-tag" id="ppMenu"></div>
+    <div class="pp-tag" id="ppLight">
+      <div class="pp-tag-h"><span class="pp-tag-t" data-en="Light bar">灯带</span><span class="pp-tag-v" id="ppLightName"></span><span class="spacer"></span><button class="pp-chip" id="ppLightDef" data-en="Default" title="不更改灯带颜色，由接收器或系统控制" data-en-title="Leave the light bar to the receiver or Windows">默认</button></div>
+      <div class="pp-swatches" id="ppSwatches"></div>
+      <input type="range" class="pp-hue" id="ppHue" min="0" max="359" step="1" value="200" aria-label="自定义颜色" data-en-title="Custom colour" title="拖动选择自定义颜色">
+    </div>
+    <div class="pp-plate" id="ppPlate"></div>
+    <div id="ppReads"></div>
+    <div class="pp-tip" id="ppTip" hidden></div>
   </section>
 </main>
 
@@ -442,24 +651,40 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
   <div class="stage" id="stage">
     <video id="v" preload="auto" playsinline></video>
     <img id="still" alt="" hidden>
+    <div class="osd" id="osd" hidden></div>
     <div class="infobar warn" id="verr" hidden><span class="ico" id="verrIco"></span><div class="msg" data-en="This video can't be played here (unsupported codec). You can still scrub the timeline and export clips.">无法播放此视频（编码不受支持）。仍可拖动时间轴查看画面并导出片段。</div></div>
+  </div>
+
+  <!-- 平时：和一般播放器一样的一条进度条（悬停时显示那一刻的画面和时间）；裁剪时换成下面带缩略图的时间轴 -->
+  <div class="seekbar" id="seek">
+    <div class="sb-track"><div class="sb-buf" id="sbBuf"></div><div class="sb-fill" id="sbFill"></div></div>
+    <div class="sb-knob" id="sbKnob"></div>
+    <div class="sb-tip" id="sbTip" hidden><img id="sbImg" alt=""><span class="num" id="sbTime"></span></div>
   </div>
 
   <div class="transport">
     <button class="icon-btn" id="btnPlay" title="播放 / 暂停（空格）" data-en-title="Play / Pause (Space)"></button>
     <div class="time num"><b id="curT">00:00</b> / <span id="durT">00:00</span></div>
     <span class="spacer"></span>
-    <span class="caption" style="margin-right:4px" data-en="Zoom">缩放</span>
-    <button class="icon-btn" id="zoomOut" title="缩小时间轴（−）" data-en-title="Zoom out (−)"></button>
-    <button class="btn subtle num zoomfit" id="zoomFit" title="显示完整时间轴（0）" data-en-title="Fit the whole clip (0)">1×</button>
-    <button class="icon-btn" id="zoomIn" title="放大时间轴（+ 或鼠标滚轮）" data-en-title="Zoom in (+ or mouse wheel)"></button>
+    <span class="zoomgrp" id="zoomGrp" hidden>
+      <span class="caption" data-en="Zoom">缩放</span>
+      <button class="icon-btn" id="zoomOut" title="缩小时间轴（−）" data-en-title="Zoom out (−)"></button>
+      <button class="btn subtle num zoomfit" id="zoomFit" title="显示完整时间轴（0）" data-en-title="Fit the whole clip (0)">1×</button>
+      <button class="icon-btn" id="zoomIn" title="放大时间轴（+ 或鼠标滚轮）" data-en-title="Zoom in (+ or mouse wheel)"></button>
+    </span>
     <span class="caption" style="margin:0 4px 0 12px" data-en="Speed">速度</span>
     <div class="seg" id="speed"></div>
-    <button class="icon-btn" id="btnMute" title="静音" data-en-title="Mute"></button>
-    <input class="slider" id="vol" type="range" min="0" max="1" step="0.02" value="1" title="音量" data-en-title="Volume">
+    <!-- 音量：一个按钮，鼠标移上去在上方弹出竖着的音量条；点按钮静音 -->
+    <div class="vol" id="volBox">
+      <button class="icon-btn" id="btnMute" title="静音（M）" data-en-title="Mute (M)"></button>
+      <div class="vol-pop" id="volPop">
+        <span class="num" id="volPct">100</span>
+        <div class="vol-track" id="volTrack" title="音量（↑ ↓ 或鼠标滚轮）" data-en-title="Volume (↑ ↓ or mouse wheel)"><div class="vol-fill" id="volFill"></div><div class="vol-knob" id="volKnob"></div></div>
+      </div>
+    </div>
   </div>
 
-  <div class="tlwrap" id="tlwrap">
+  <div class="tlwrap" id="tlwrap" hidden>
     <div class="ruler num" id="ruler"></div>
     <div class="timeline" id="tl">
       <div class="strip" id="strip"></div>
@@ -483,6 +708,7 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
     <button class="btn accent" id="btnExport" style="min-width:104px"></button>
   </div>
 </main>
+</div>
 
 <!-- 语言 -->
 <div class="menu" id="langMenu" hidden>
@@ -557,7 +783,7 @@ body:not(.frameless) .tile .prog i { transition-duration: .4s; }      /* 用浏�
       <p class="caption" data-en="The save lengths on the home page and their global hotkeys.">首页上的保存时长，以及对应的全局快捷键。</p>
       <div class="slot-head caption"><span data-en="Length">时长</span><span data-en="Hotkey">快捷键</span></div>
       <div class="slot-list" id="slList"></div>
-      <div class="slot-add"><button class="btn" id="slAdd"></button><span class="caption" id="slAddNote" data-en="Up to 5" hidden>最多 5 个</span></div>
+      <div class="slot-add"><button class="btn" id="slAdd"></button><span class="caption" id="slAddNote" data-en="Up to 6" hidden>最多 6 个</span></div>
     </div>
     <div class="dialog-foot">
       <button class="btn subtle" id="slReset" data-en="Restore defaults">恢复默认设置</button>
@@ -629,6 +855,10 @@ const ICON = {
   mute: svg('<path d="M3 8v4h2.6L9.5 15.5v-11L5.6 8z"/><path d="M12.8 7.8l4.2 4.4M17 7.8l-4.2 4.4"/>'),
   folder: svg('<path d="M2.5 6c0-.8.7-1.5 1.5-1.5h3.2l1.8 2H16c.8 0 1.5.7 1.5 1.5v6c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5z"/>'),
   settings: svg('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>'),
+  home: svg('<path d="M3.5 8.7L10 3.5l6.5 5.2v6.8c0 .6-.4 1-1 1H12v-4.5H8v4.5H4.5c-.6 0-1-.4-1-1z"/>'),
+  heart: svg('<path d="M10 16.5s-6-3.7-7.8-7.3C.9 6.6 2.3 3.7 5 3.4c1.8-.2 3.5.8 5 2.6 1.5-1.8 3.2-2.8 5-2.6 2.7.3 4.1 3.2 2.8 5.8-1.8 3.6-7.8 7.3-7.8 7.3z" fill="currentColor" stroke="none"/>'),
+  heartLine: svg('<path d="M10 16.5s-6-3.7-7.8-7.3C.9 6.6 2.3 3.7 5 3.4c1.8-.2 3.5.8 5 2.6 1.5-1.8 3.2-2.8 5-2.6 2.7.3 4.1 3.2 2.8 5.8-1.8 3.6-7.8 7.3-7.8 7.3z" stroke-width="1.7"/>'),
+  gamepad: svg('<path d="M6.3 5.5h7.4c1.9 0 3.3 1.2 3.7 3l.9 4.6c.3 1.6-.9 3.1-2.5 3.1-.9 0-1.6-.5-2-1.2l-1-1.5H7.2l-1 1.5c-.4.7-1.1 1.2-2 1.2-1.6 0-2.8-1.5-2.5-3.1l.9-4.6c.4-1.8 1.8-3 3.7-3z"/><path d="M6.5 8.3v3M5 9.8h3"/><circle cx="13.6" cy="8.6" r=".5" fill="currentColor"/><circle cx="12.2" cy="10.6" r=".5" fill="currentColor"/>'),
   trash: svg('<path d="M3.5 5.5h13M8 5.5V4h4v1.5M5 5.5l.7 10c0 .8.7 1.5 1.5 1.5h5.6c.8 0 1.5-.7 1.5-1.5l.7-10M8.4 8.5v5.5M11.6 8.5v5.5"/>'),
   cut: svg('<circle cx="5.5" cy="14.5" r="2.3"/><circle cx="14.5" cy="14.5" r="2.3"/><path d="M7 12.7L14.5 3M13 12.7L5.5 3"/>'),
   edit: svg('<path d="M4 16l.8-3.4L13.6 3.8a1.6 1.6 0 012.3 0l.3.3a1.6 1.6 0 010 2.3L7.4 15.2z"/>'),
@@ -769,22 +999,25 @@ $('dlgCancel').onclick = () => closeDlg(false);
 function parseName(name) {
   const stem = name.replace(/\.[^.]+$/, '');
   const m = /(\d{4})-(\d{2})-(\d{2})[ _](\d{2})-(\d{2})-(\d{2})/.exec(stem);
-  if (!m) return { title: stem, kind: tr('视频', 'Video') };
+  if (!m) return { title: stem, kind: tr('视频', 'Video'), dayKey: '', day: tr('其他', 'Other'), time: stem };
   // 名字里可能有几对括号（从"最近 3 分钟"里又裁了一段），以最后一对为准
   const tags = stem.match(/\(([^()]*)\)/g) || [];
   const tag = tags.length ? tags[tags.length - 1].slice(1, -1) : '';
   const d = new Date(+m[1], +m[2] - 1, +m[3]);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.round((today - d) / 86400000);
+  const other = d.getFullYear() !== today.getFullYear();            // 不是今年的，日期带上年份
   const day = days === 0 ? tr('今天', 'Today') : days === 1 ? tr('昨天', 'Yesterday')
-    : EN ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : (+m[2]) + '月' + (+m[3]) + '日';
+    : EN ? d.toLocaleDateString('en-US', other ? { year: 'numeric', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' })
+    : (other ? m[1] + '年' : '') + (+m[2]) + '月' + (+m[3]) + '日';
   let kind = tr('完整回放', 'Full replay');
   const range = /^(?:(\d+)h)?(\d+)m(\d+)s-(?:(\d+)h)?(\d+)m(\d+)s$/.exec(tag);
   const span = /^(\d+)(h|min|s)$/.exec(tag);
   if (range) kind = tr('裁剪 ', 'Trimmed ') + fmt((+range[1] || 0) * 3600 + range[2] * 60 + +range[3]) + '–' + fmt((+range[4] || 0) * 3600 + range[5] * 60 + +range[6]);
   else if (span) kind = tr('最近 ', 'Last ') + fmtSpan(span[1] * (span[2] === 'h' ? 3600 : span[2] === 'min' ? 60 : 1));
   else if (tag) kind = tag;
-  return { title: day + ' ' + m[4] + ':' + m[5] + ':' + m[6], kind };
+  const time = m[4] + ':' + m[5] + ':' + m[6];
+  return { title: day + ' ' + time, kind, dayKey: m[1] + m[2] + m[3], day, time };
 }
 const curFile = () => S.files.find(f => f.name === S.cur) || null;
 
@@ -810,6 +1043,8 @@ function applyState(st) {
   S.folder = st.folder; S.rec = st.rec || {}; S.ffmpegOk = st.ffmpeg;
   S.totalSize = st.totalSize; S.free = st.free;
   S.slots = st.slots && st.slots.length ? st.slots : DEFAULT_SLOTS;
+  if (!P.busy) S.pad = st.pad || null;    // 用手柄保存的设置（见「手柄页」；正在改的时候以改完的为准）
+  if (!$('pads').hidden) renderPadSettings();
   S.remoteSaving = st.savingSeconds == null ? null : st.savingSeconds;
   const marked = syncSaves(st);
   const sig = JSON.stringify(st.files);
@@ -850,7 +1085,7 @@ function applyState(st) {
 }
 
 // ------------------------------------------------------------ 首页：保存最近的画面
-const MAX_SLOTS = 5, MIN_SLOT = 15, MAX_SLOT = 43200;     // 最多几个时长；每个最短、最长多少秒（最长不超过回放时长）
+const MAX_SLOTS = 6, MIN_SLOT = 15, MAX_SLOT = 43200;     // 最多几个时长；每个最短、最长多少秒（最长不超过回放时长）
 const DEFAULT_SLOTS = [{ seconds: 180, hotkey: 'Alt+F7' }, { seconds: 300, hotkey: 'Alt+F8' }, { seconds: 900, hotkey: 'Alt+F9' }, { seconds: 1800, hotkey: 'Alt+F10' }];
 const bufferSeconds = () => S.rec.seconds || 1800;      // 回放时长：缓存里保留最近多久的画面
 // 正在保存的是哪一档（秒）；没在保存时为 null。可能是本页面发起的，也可能是快捷键或托盘菜单发起的
@@ -914,13 +1149,14 @@ function capState() {
 function renderCapture() {
   const st = capState(), tiles = tileDefs(), ready = st.kind === 'ready';
   const bar = ready ? (st.notice || null) : st.kind === 'loading' ? null : st;      // 提示条里显示什么（没有则不显示）
-  const sig = JSON.stringify([st.kind, bar && bar.text, bar && bar.detail, bar && bar.action, bar && bar.busy, tiles, savingNow(), S.acting, bufferSeconds()]);
+  const hint = padSaveHint();
+  const sig = JSON.stringify([st.kind, bar && bar.text, bar && bar.detail, bar && bar.action, bar && bar.busy, tiles, savingNow(), S.acting, bufferSeconds(), hint]);
   if (sig === S.capSig) return;
   S.capSig = sig;
 
-  $('capSub').textContent = ready
-    ? tr('选择时长即可保存为片段。游戏中可直接使用快捷键。', 'Choose a length to save a clip. In a game, use the hotkeys.')
-    : tr('在后台持续录制屏幕，可随时保存最近的画面。', 'Records your screen in the background so you can save the last few minutes at any time.');
+  // 能保存时，磁贴上的键帽和「或双击」已经说清楚怎么存，不再写一句说明
+  $('capSub').hidden = ready;
+  $('capSub').textContent = ready ? '' : tr('在后台持续录制屏幕，可随时保存最近的画面。', 'Records your screen in the background so you can save the last few minutes at any time.');
   $('rec').hidden = !ready;
   $('recText').textContent = tr('后台录制中 · 保留最近 ', 'Recording in background · keeping the last ') + fmtSpan(bufferSeconds());
 
@@ -950,9 +1186,9 @@ function renderCapture() {
     button($('capAct2'), bar.action2, bar.run2, false);
   }
 
-  // 时长按钮重新排一遍，都放在「编辑」前面（「编辑」一直在，不重建，焦点也就不会丢）
+  // 时长磁贴重新排一遍，都放在「编辑」前面（「编辑」一直在，不重建，焦点也就不会丢）
   const box = $('tiles'), edit = $('btnSlots');
-  for (const old of box.querySelectorAll('.tile')) old.remove();
+  for (const old of box.querySelectorAll('.tile:not(.edit)')) old.remove();
   const saving = savingNow(), busy = saving !== null;
   // 大号数字加小号单位："3 分钟"、"2 小时"、"45 秒"；带零头的写成 "1:30"
   const big = (sec, mine) => {
@@ -965,12 +1201,16 @@ function renderCapture() {
     return h('div', { class: 'big' }, h('span', { class: 'n' }, n), u ? h('span', { class: 'u' }, u) : null);
   };
   const saveTip = (sec, hotkey) => tr('保存最近 ', 'Save the last ') + fmtSpan(sec) + (hotkey ? tr('（' + hotkey + '）', ' (' + hotkey + ')') : '');
-  for (const tile of tiles) {
+  tiles.forEach(tile => {
     const mine = busy && tile.members.includes(saving);
-    // 第二行：快捷键；没设的话淡淡地说一声；设了但被别的程序占着、按了不起作用的，标出来
+    // 第二行：快捷键（键帽）；没设的话淡淡地说一声；设了但被别的程序占着、按了不起作用的，标出来。
+    // 手柄双击快速保存的那一档后面加「或双击 [手柄键]」
     const sub = !tile.hotkey ? h('div', { class: 'sub none' }, tr('未设置快捷键', 'No hotkey'))
       : tile.inUse ? h('div', { class: 'sub bad' }, tr('快捷键不可用', 'Hotkey unavailable'))
-      : h('div', { class: 'sub' }, tile.hotkey);
+      : h('div', { class: 'sub' }, h('span', { class: 'kbd' }, tile.hotkey));
+    if (hint && tile.members.includes(hint.seconds))
+      sub.append(h('span', { class: 'padhint', title: tr('双击手柄上的 ' + hint.name + ' 即可快速保存此时长', 'Double-press ' + hint.name + ' on the controller to save this length') },
+        tr(tile.hotkey ? '或双击' : '手柄双击', tile.hotkey ? 'or double-press' : 'Double-press'), padKeys(hint.keys, hint.family)));
     const b = h('button', { class: 'tile' + (mine ? ' busy' : ''), type: 'button' }, big(tile.seconds, mine), sub);
     b.disabled = !ready || busy;
     b.title = saveTip(tile.seconds, tile.inUse ? '' : tile.hotkey)
@@ -978,10 +1218,31 @@ function renderCapture() {
     b.onclick = () => saveRecent(tile.slot, tile.seconds);
     if (mine) b.append(h('span', { class: 'prog', hidden: '' }, h('i')));
     box.insertBefore(b, edit);
-  }
+  });
   if (!busy) S.savePct = null;
   paintSaveProgress();
+  placeSlotsEdit();
 }
+
+// 手柄保存开着、这种手柄设了呼出键时：{ keys, name, family, seconds }，主页上双击快速保存的那一档提示「或双击」
+function padSaveHint() {
+  const p = S.pad, fam = (p && p.family) || 'dualsense', b = p && p.on && p.bindings && p.bindings[fam];
+  if (!b || !b.keys || !b.keys.length) return null;
+  loadPadIcons();
+  return { keys: b.keys, name: b.name, family: fam, seconds: quickSeconds() };
+}
+
+// 「编辑」平时是磁贴后面虚线的一格；磁贴正好排满整行时，它会单独落到下一行，这时改放在标题那一行的右边
+function placeSlotsEdit() {
+  const box = $('tiles');
+  if ($('home').hidden) return;
+  const n = box.querySelectorAll('.tile:not(.edit)').length;
+  const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+  const alone = n > 0 && n % cols === 0;
+  $('btnSlots').hidden = alone;
+  $('btnSlotsHead').hidden = !alone;
+}
+window.addEventListener('resize', placeSlotsEdit);
 
 // 存得久的时候显示进度。p：这一次保存进行到哪了（0 到 1），后台在存了一秒以上以后才给——很快存完的看不到百分比，和以前一样。
 // 程序自己的窗口里是后台递过来的，用浏览器窗口显示时是问状态问到的；只增不减，到 99% 为止（剩下的是收尾）。
@@ -1374,10 +1635,24 @@ function paintCard(el, f) {
   const mark = th.querySelector('.new'), isNew = S.newNames.has(f.name);
   if (isNew && !mark) th.append(h('span', { class: 'new' }, tr('新', 'New')));
   else if (!isNew && mark) mark.remove();
+  // 收藏（和"最近创建"卡片上的心形是同一个）：左下角一颗心，点一下收藏或取消
+  let heart = th.querySelector('.fav');
+  if (f.busy) { if (heart) heart.remove(); }
+  else {
+    if (!heart) {
+      th.append(heart = h('button', { class: 'fav', 'data-act': 'fav', html: ICON.heart + ICON.heartLine }));
+      heart.firstChild.classList.add('svg-on');
+      heart.lastChild.classList.add('svg-off');
+    }
+    heart.classList.toggle('on', !!f.fav);
+    heart.title = f.fav ? tr('取消收藏', 'Remove from favorites') : tr('收藏', 'Add to favorites');
+    heart.setAttribute('aria-pressed', f.fav ? 'true' : 'false');
+  }
 
+  // 日期写在分组标题上，卡片上只写时刻
   const name = el.querySelector('.name'), caption = el.querySelector('.caption');
   const text = f.busy ? tr('正在写入…', 'Writing…') : info.kind + ' · ' + fmtSize(f.size);
-  if (name.textContent !== info.title) name.textContent = info.title;
+  if (name.textContent !== info.time) name.textContent = info.time;
   if (caption.textContent !== text) caption.textContent = text;
 
   const hover = el.querySelector('.hover');
@@ -1388,60 +1663,108 @@ function paintCard(el, f) {
       h('button', { class: 'icon-btn', 'data-act': 'delete', title: tr('删除', 'Delete'), html: ICON.trash })));
 }
 
+// 片段按日期分组：每组一行标题（今天 · 5 个）加一张网格；组的先后和组里卡片的先后都跟着文件列表（新的在前）
+const days = new Map();       // 日期（20261130，没有日期的是 ''）-> { el, head, grid, prev, n }
+
 function renderGrid() {
-  const grid = $('grid');
+  const root = $('grid');
   const n = S.files.length;
   $('libEmpty').hidden = n > 0;
   $('libMeta').textContent = !n ? '' : EN
     ? n + (n === 1 ? ' clip' : ' clips') + ' · ' + fmtSize(S.totalSize) + (S.free >= 0 ? ' · ' + fmtSize(S.free) + ' free' : '')
     : n + ' 个 · 共 ' + fmtSize(S.totalSize) + (S.free >= 0 ? ' · 可用空间 ' + fmtSize(S.free) : '');
 
-  const keep = new Set();
-  let prev = null;
+  const keep = new Set(), used = new Set();
+  let prevDay = null;
   for (const f of S.files) {
+    const info = parseName(f.name);
+    let d = days.get(info.dayKey);
+    if (!d) {
+      const head = h('div', { class: 'day-head' }, h('b'), h('span', { class: 'caption' })), grid = h('div', { class: 'grid' });
+      days.set(info.dayKey, d = { el: h('div', { class: 'day' }, head, grid), head, grid });
+    }
+    if (!used.has(info.dayKey)) {
+      used.add(info.dayKey);
+      d.prev = null; d.n = 0;
+      d.head.firstChild.textContent = info.day;
+      const want = prevDay ? prevDay.el.nextSibling : root.firstChild;      // 这一组该在的位置；已经在那里就不动
+      if (d.el !== want) root.insertBefore(d.el, want);
+      prevDay = d;
+    }
     let el = cards.get(f.name);
     if (!el) {
       el = h('div', { class: 'clip', title: f.name, tabindex: '0' },
         h('div', { class: 'thumb' }),
-        h('div', { class: 'body' }, h('div', { class: 'name' }), h('div', { class: 'caption' })));
+        h('div', { class: 'body' }, h('div', { class: 'name num' }), h('div', { class: 'caption' })));
       el.dataset.name = f.name;
       el.dataset.thumb = '';
       cards.set(f.name, el);
     }
     paintCard(el, f);
     keep.add(f.name);
-    const want = prev ? prev.nextSibling : grid.firstChild;      // 它该在的位置；已经在那里就不动
-    if (el !== want) grid.insertBefore(el, want);
-    prev = el;
+    const want = d.prev ? d.prev.nextSibling : d.grid.firstChild;      // 它该在的位置；已经在那里就不动
+    if (el !== want) d.grid.insertBefore(el, want);
+    d.prev = el;
+    d.n++;
   }
   for (const [name, el] of cards) {
     if (keep.has(name)) continue;
     el.remove();
     cards.delete(name);
   }
+  for (const [key, d] of days) {
+    if (!used.has(key)) { d.el.remove(); days.delete(key); continue; }
+    d.head.lastChild.textContent = EN ? d.n + (d.n === 1 ? ' clip' : ' clips') : d.n + ' 个';
+  }
 }
 $('grid').addEventListener('click', e => {
   const card = e.target.closest('.clip');
   if (!card || card.classList.contains('busy')) return;
   const act = e.target.closest('[data-act]');
-  if (act && act.dataset.act === 'delete') deleteFile(card.dataset.name);
+  if (act && act.dataset.act === 'fav') toggleFav(card.dataset.name);
+  else if (act && act.dataset.act === 'delete') deleteFile(card.dataset.name);
   else openFile(card.dataset.name, !!act);
 });
 $('grid').addEventListener('keydown', e => {
   const card = e.target.closest('.clip');
-  if (card && e.key === 'Enter') openFile(card.dataset.name);
+  if (card && e.key === 'Enter' && e.target === card) openFile(card.dataset.name);      // 卡片上的按钮自己处理 Enter
 });
 
+// 收藏 / 取消收藏：卡片上先变过去，存不了再变回来
+async function toggleFav(name) {
+  const f = S.files.find(x => x.name === name), el = cards.get(name);
+  if (!f || !el) return;
+  const on = !f.fav;
+  f.fav = on;
+  paintCard(el, f);
+  const heart = el.querySelector('.fav');
+  if (heart) {
+    heart.classList.toggle('pop', on);
+    if (on) heart.addEventListener('animationend', () => heart.classList.remove('pop'), { once: true });
+  }
+  try { await api('/api/favorite', { f: name, on }); }
+  catch (e) {
+    const g = S.files.find(x => x.name === name), el2 = cards.get(name);
+    if (g) { g.fav = !on; if (el2) paintCard(el2, g); }
+    notify(tr('收藏失败：', 'Could not change the favorite: ') + e.message, { kind: 'error' });
+  }
+}
+
 // ------------------------------------------------------------ 片段页
+// 侧边栏上现在选的是哪一页（片段页是从它打开的，返回时回到这一页）
+const NAV = { page: 'home' };
+
 function openFile(name, trim) {
   const f = S.files.find(x => x.name === name);
   if (!f || f.busy) return;
   S.cur = name; S.noVideo = false; S.previewing = false; S.pendingSeek = null; S.t = 0;
   S.dur = 0; S.selIn = 0; S.selOut = 0; S.vs = 0; S.ve = 0; S.stripN = 0; S.trim = false;
   if (S.newNames.delete(name)) renderGrid();
-  $('home').hidden = true; $('clip').hidden = false; $('btnBack').hidden = false;
+  if (!$('pads').hidden) closePadsPage();               // 比如在手柄页上点了"已保存"提示里的"查看"
+  $('home').hidden = true; $('pads').hidden = true; $('clip').hidden = false; $('btnBack').hidden = false; $('rail').hidden = true;
   $('verr').hidden = true; $('still').hidden = true; v.hidden = false;
   $('strip').textContent = '';
+  $('sbImg').removeAttribute('src'); sbTipAt = -1; $('sbBuf').style.width = '0';
   v.src = url('/media', { f: name, v: f.v });
   v.playbackRate = S.speed;
   renderFileInfo();
@@ -1453,7 +1776,9 @@ function openFile(name, trim) {
 function goHome() {
   S.cur = null; S.dur = 0; S.vs = 0; S.ve = 0; S.previewing = false; S.pendingSeek = null; S.trim = false; S.drag = null; S.resumePlay = false;
   v.pause(); v.removeAttribute('src'); v.load();
-  $('clip').hidden = true; $('home').hidden = false; $('btnBack').hidden = true;
+  holdEnd(0, true);
+  $('clip').hidden = true; $('btnBack').hidden = true; $('rail').hidden = false;
+  showPage(NAV.page);
 }
 
 // 进入 / 退出裁剪：进入时默认选中整段，由用户拖两端的把手
@@ -1461,8 +1786,13 @@ function setTrim(on) {
   S.trim = on;
   S.previewing = false;
   if (on) { S.selIn = 0; S.selOut = S.dur; }
+  else { S.vs = 0; S.ve = S.dur; }                       // 下次进来时间轴从整段开始
   tl.classList.toggle('trimming', on);
   $('trimbar').hidden = !on;
+  // 平时只有一条进度条；裁剪时才有带缩略图的时间轴和缩放
+  $('seek').hidden = on;
+  $('tlwrap').hidden = !on;
+  $('zoomGrp').hidden = !on;
   $('btnTrim').innerHTML = ICON.cut + (on ? tr('退出裁剪', 'Exit trim') : tr('裁剪', 'Trim'));
   $('btnTrim').title = on ? tr('返回播放', 'Return to playback') : tr('从该片段中截取一段', 'Cut a shorter clip from this one');
   renderAll();
@@ -1688,7 +2018,67 @@ function renderPlayhead() {
   $('ph').style.left = clamp(p, 0, 100) + '%';
   $('curT').textContent = (S.trim || zoomed()) ? fmtFine(now) : fmt(now);
   $('durT').textContent = fmt(S.dur);
+  const sp = S.dur ? clamp(now / S.dur * 100, 0, 100) : 0;
+  $('sbFill').style.width = sp + '%';
+  $('sbKnob').style.left = sp + '%';
 }
+
+// ------------------------------------------------------------ 平时的进度条
+// 按下或拖动：跳到那里（正在播放的话，按住期间停住，松开接着播）。悬停：上方显示那一刻的画面和时间。
+const sb = $('seek');
+function sbTime(x) { const r = sb.getBoundingClientRect(); return clamp((x - r.left) / r.width, 0, 1) * (S.dur || 0); }
+let sbTipTimer = 0, sbTipAt = -1;
+function sbTip(x) {
+  if (!S.dur) return;
+  const r = sb.getBoundingClientRect(), t = sbTime(x), tip = $('sbTip');
+  tip.hidden = false;
+  $('sbTime').textContent = fmt(t);
+  // 画面：停一下再取（拖得快的时候不去一张张生成），离得近就不换
+  clearTimeout(sbTipTimer);
+  sbTipTimer = setTimeout(() => {
+    const f = curFile();
+    if (!f || Math.abs(t - sbTipAt) < 0.5) return;
+    sbTipAt = t;
+    $('sbImg').src = url('/thumb', { f: f.name, t: t.toFixed(1), h: 180, v: f.v });
+  }, 90);
+  const half = tip.offsetWidth / 2;
+  tip.style.left = clamp(x - r.left, half - r.left + 8, window.innerWidth - r.left - half - 8) + 'px';
+}
+sb.addEventListener('pointerdown', e => {
+  if (!S.dur || e.button !== 0) return;
+  S.sbDrag = true;
+  S.previewing = false;
+  S.resumePlay = !S.noVideo && !v.paused;
+  if (S.resumePlay) v.pause();
+  sb.classList.add('dragging');
+  try { sb.setPointerCapture(e.pointerId); } catch (_) { /* 捕获失败也能拖 */ }
+  seek(sbTime(e.clientX));
+  sbTip(e.clientX);
+  e.preventDefault();
+});
+sb.addEventListener('pointermove', e => {
+  sbTip(e.clientX);
+  if (S.sbDrag) seek(sbTime(e.clientX));
+});
+function sbEnd(e) {
+  if (!S.sbDrag) return;
+  S.sbDrag = false;
+  sb.classList.remove('dragging');
+  try { sb.releasePointerCapture(e.pointerId); } catch (_) { /* 已释放 */ }
+  if (!sb.matches(':hover')) $('sbTip').hidden = true;
+  if (S.resumePlay) { S.resumePlay = false; if (S.cur && !S.noVideo) v.play().catch(() => {}); }
+}
+sb.addEventListener('pointerup', sbEnd);
+sb.addEventListener('pointercancel', sbEnd);
+sb.addEventListener('pointerleave', () => { if (!S.sbDrag) { $('sbTip').hidden = true; clearTimeout(sbTipTimer); } });
+// 已经读进来的部分（本机文件通常一下子就全读进来了）
+function renderBuffered() {
+  let end = 0;
+  try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5) end = Math.max(end, v.buffered.end(i)); } catch (_) { /* 没有 */ }
+  $('sbBuf').style.width = (S.dur ? clamp(end / S.dur * 100, 0, 100) : 0) + '%';
+}
+v.addEventListener('progress', renderBuffered);
+v.addEventListener('seeked', renderBuffered);
 
 function renderSel() {
   // 选中的范围可能有一头（或整个）不在当前显示的范围里：画到边上为止，那一头不画把手
@@ -2328,8 +2718,10 @@ $('btnBack').innerHTML = ICON.back;
 $('btnFolder').innerHTML = ICON.folder + '<span>' + tr('打开文件夹', 'Open folder') + '</span>';
 $('btnSetup').innerHTML = ICON.settings + '<span>' + tr('录制设置', 'Recording settings') + '</span>';
 $('slAdd').innerHTML = ICON.add + tr('添加', 'Add');
-$('btnSlots').innerHTML = ICON.edit + tr('编辑', 'Edit');
+$('btnSlots').innerHTML = '<span class="row">' + ICON.edit + tr('编辑', 'Edit') + '</span><span class="caption">' + tr('时长和快捷键', 'Lengths and hotkeys') + '</span>';
 $('btnSlots').setAttribute('aria-label', $('btnSlots').title);      // 读屏时念全称，不只是"编辑"
+$('btnSlotsHead').innerHTML = ICON.edit + tr('编辑时长', 'Edit lengths');
+$('btnSlotsHead').setAttribute('aria-label', $('btnSlotsHead').title);
 $('btnReveal').innerHTML = ICON.folder + tr('在文件夹中显示', 'Show in folder');
 $('btnDelete').innerHTML = ICON.trash + tr('删除', 'Delete');
 $('verrIco').innerHTML = ICON.warn;
@@ -2339,7 +2731,697 @@ $('zoomOut').innerHTML = ICON.zoomOut;
 $('btnBack').onclick = goHome;
 $('btnSetup').onclick = () => openSetup().catch(fail);
 $('btnSlots').onclick = () => openSlots($('btnSlots'));
+$('btnSlotsHead').onclick = () => openSlots($('btnSlotsHead'));
 $('suSlots').onclick = () => openSlots($('suSlots'));
+
+// ---------- 侧边栏：主页 / 手柄 ----------
+function showPage(name) {
+  NAV.page = name;
+  $('home').hidden = name !== 'home';
+  $('pads').hidden = name !== 'pads';
+  for (const b of document.querySelectorAll('.rail-item')) {
+    const on = b.dataset.page === name;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  if (name === 'pads') openPadsPage(); else { closePadsPage(); placeSlotsEdit(); }
+}
+$('rail').setAttribute('aria-label', tr('导航', 'Navigation'));
+for (const b of document.querySelectorAll('.rail-item')) {
+  b.insertAdjacentHTML('afterbegin', b.dataset.page === 'pads' ? ICON.gamepad : ICON.home);
+  b.onclick = () => showPage(b.dataset.page);
+}
+
+// ---------- 手柄页（设备即界面） ----------
+// 手柄图（ui/dualsense.svg、ui/xbox.svg，显示正在用的那种）读进来放在展台上，各个按键上带着 data-b（键名同程序里的
+// PadButton：Xbox 手柄按位置对上，A = Cross、LB = L1、视图键 = Create……）。
+// 手柄此刻的样子由 /api/pad/live 这条事件流送来；只在这一页开着、窗口没收起来时才连着。
+// 设置是贴在手柄上的两枚标签：「保存菜单」用引线连着打开菜单的键（总开关、改键、暂停游戏），「灯带」连着灯带；
+// 名称、连接、电量是手柄下方的铭牌。打开菜单的键每种手柄各一个，是"按一下要用的那个键"来选的（也可以直接点图上的键）。设置改了立即生效。
+const P = { info: null, busy: false, capturing: false, note: '', es: null, live: null, art: null, artFamily: '', artCache: {}, sticks: {}, travel: 7, drawQueued: false,
+  geo: null, boxes: {}, stickOff: {}, reads: {}, readTimer: 0, tip: false, plateSig: '', held: [], heldSig: '', compact: false };
+const PB = { Square: 0x1, Cross: 0x2, Circle: 0x4, Triangle: 0x8, L1: 0x10, R1: 0x20, L2: 0x40, R2: 0x80, Create: 0x100, Options: 0x200,
+  L3: 0x400, R3: 0x800, PS: 0x1000, Touchpad: 0x2000, Mute: 0x4000, Up: 0x10000, Right: 0x20000, Down: 0x40000, Left: 0x80000 };
+const PAD_ART = { dualsense: '/ui/dualsense.svg', xbox: '/ui/xbox.svg' };
+const TOUCH_AREA = { x: 162, y: 62, w: 221, h: 105 };    // DualSense 的触摸板在图上的范围
+const PAD_MENU_KEYS = ['Up', 'Down', 'Left', 'Right', 'Cross', 'Circle'];    // 菜单里要用的键，不能用来打开菜单（同 CaptureMenu.cs 的 CanOpenMenu）
+// 引线怎么走（图的单位）：大多数键从侧面水平接入；Xbox 的视图键、菜单键、Xbox 键夹在两个摇杆中间，水平接入会压过摇杆，
+// 改成在摇杆上方走一条「车道」（这个高度），再竖直落到键上。灯带标签的引线接在灯带右端
+const PAD_LANE = { xbox: { Create: 300, Options: 300, PS: 175 } };
+const PAD_LIGHT_END = [384.5, 79];
+const PAD_I = {
+  info: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5"/><circle cx="10" cy="6.4" r=".6" fill="currentColor"/></svg>',
+  warn: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8L18 16.5H2z"/><path d="M10 8v4.2"/><circle cx="10" cy="14.3" r=".6" fill="currentColor"/></svg>',
+  batt: '<svg viewBox="0 0 22 12" aria-hidden="true"><rect x=".75" y=".75" width="18.5" height="10.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="20.25" y="3.75" width="1.75" height="4.5" rx=".8" fill="currentColor"/><rect class="fill" x="2.5" y="2.5" width="15" height="7" rx="1.2" fill="currentColor"/><path class="bolt" d="M11.6 1.2 6.4 6.7h3.3l-1.3 4.1 5.2-5.5h-3.3z" fill="currentColor" stroke="var(--bg)" stroke-width="1.1" stroke-linejoin="round"/></svg>'
+};
+const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+// 现在显示哪种手柄：正接着、最近动过的那只；没接着时是上次用的那种
+function padFamily() {
+  const f = (P.live && P.live.c && P.live.fid) || (S.pad && S.pad.family) || 'dualsense';
+  return PAD_ART[f] ? f : 'dualsense';
+}
+// 这种手柄打开菜单的键：{ keys: ['L1', 'R1']（PadButton 名，按先后）, name: 'L1 + R1', familyName: 'DualSense' }
+function padBound(p, f) {
+  const b = p && p.bindings && p.bindings[f || padFamily()];
+  return b || { keys: [], name: '', familyName: '' };
+}
+// 按键图标（ui/pad-buttons.svg 里的 pb-<键名>；Xbox 的是 pbx-<键名>）
+function padIcon(name, size, family) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use');
+  s.setAttribute('class', 'pb'); s.setAttribute('viewBox', '0 0 64 64');
+  if (size) { s.setAttribute('width', size); s.setAttribute('height', size); }
+  u.setAttribute('href', ((family || padFamily()) === 'xbox' ? '#pbx-' : '#pb-') + name);
+  s.append(u);
+  return s;
+}
+// 一个键或一组组合键：图标直接排开，中间用「+」连接（tag 是外层元素，button 时可以点）
+function padKeys(keys, family, tag, attrs) {
+  const box = h(tag || 'span', Object.assign({ class: 'keys' }, attrs || {}));
+  keys.forEach((k, i) => {
+    if (i) box.append(h('span', { class: 'plus' }, '+'));
+    box.append(padIcon(k, null, family));
+  });
+  return box;
+}
+// 按键图标那一页（ui/pad-buttons.svg）读进来放在页面里，只读一次；主页的「或双击」也用它
+function loadPadIcons() {
+  if (!loadPadIcons.p) loadPadIcons.p = fetch(url('/ui/pad-buttons.svg', {})).then(r => r.ok ? r.text() : '').then(text => {
+    if (!text || $('ppIcons')) return;
+    const box = h('div', { id: 'ppIcons' });
+    box.innerHTML = text.slice(text.indexOf('<svg'));
+    document.body.append(box);
+  }).catch(() => { loadPadIcons.p = null; });
+  return loadPadIcons.p;
+}
+// 设好的几个时长（秒，从短到长）
+function slotLengths() {
+  return [...new Set((S.slots && S.slots.length ? S.slots : DEFAULT_SLOTS).map(s => s.seconds))].sort((a, b) => a - b);
+}
+// 双击快速保存存多长：选的那个时长还在就是它，否则是最短的那一档（同 CaptureMenu.cs 的 QuickSeconds）
+function quickSeconds() {
+  const lens = slotLengths(), q = S.pad && S.pad.quick;
+  return q > 0 && lens.includes(q) ? q : lens[0];
+}
+
+async function loadPadArt(family) {
+  const f = PAD_ART[family] ? family : 'dualsense';
+  if ((P.art && P.artFamily === f) || P.artLoading === f) return;
+  P.artLoading = f;
+  try {
+    await loadPadIcons();
+    let text = P.artCache[f];
+    if (!text) {
+      const r = await fetch(url(PAD_ART[f], {}));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      text = P.artCache[f] = await r.text();
+    }
+    if (P.artLoading !== f) return;                     // 等的时候又换了一种
+    $('ppArt').innerHTML = text.slice(text.indexOf('<svg'));
+    P.art = $('ppArt').querySelector('svg');
+    P.art.classList.add('pp-art');
+    P.artFamily = f;
+    P.boxes = {};
+    P.stickOff = {};
+    P.travel = +P.art.getAttribute('data-travel') || 7;   // 摇杆推到底时，图上的摇杆帽挪多远（图的单位）
+    P.sticks = {};
+    for (const g of P.art.querySelectorAll('[data-stick]')) P.sticks[g.dataset.stick] = { el: g, base: g.getAttribute('transform') || '' };
+    P.art.addEventListener('click', onPadArtClick);
+    renderPadLive();
+    renderPadSettings();
+  } catch (e) { fail(e); }
+  if (P.artLoading === f) P.artLoading = '';
+}
+
+// 改键时点图上一个能用的键，就直接用它（单个键）；平时点图上的键什么都不做（只用来看）
+function onPadArtClick(e) {
+  const el = e.target.closest('[data-b]');
+  if (!el || !S.pad || !P.capturing) return;
+  const k = el.dataset.b, fam = padFamily();
+  if (PAD_MENU_KEYS.includes(k)) return;
+  stopPadCapture();
+  applyPad({ button: fam + ':' + k });
+}
+
+// 一个键在图上的范围（图的单位）。摇杆帽跟着摇杆挪开时，量的是挪开后的位置，换回静止时的
+function padBox(k) {
+  if (P.boxes[k]) return P.boxes[k];
+  const art = P.art, el = art && art.querySelector('[data-b="' + k + '"]');
+  if (!el) return null;
+  const m = el.getScreenCTM(), a = art.getScreenCTM();
+  if (!m || !a) return null;
+  const b = el.getBBox(), inv = a.inverse(), p = art.createSVGPoint();
+  const pts = [[b.x, b.y], [b.x + b.width, b.y + b.height], [b.x + b.width, b.y], [b.x, b.y + b.height]]
+    .map(([x, y]) => { p.x = x; p.y = y; const q = p.matrixTransform(m).matrixTransform(inv); return [q.x, q.y]; });
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), off = P.stickOff[k] || [0, 0];
+  return (P.boxes[k] = { x1: Math.min(...xs) - off[0], y1: Math.min(...ys) - off[1], x2: Math.max(...xs) - off[0], y2: Math.max(...ys) - off[1] });
+}
+
+function startPadLive() {
+  if (P.es || document.hidden || $('pads').hidden) return;
+  P.es = new EventSource(url('/api/pad/live', {}));      // 断了会自己重连
+  P.es.onmessage = e => {
+    try { P.live = JSON.parse(e.data); } catch (_) { return; }
+    if (P.drawQueued) return;
+    P.drawQueued = true;
+    requestAnimationFrame(() => { P.drawQueued = false; renderPadLive(); });
+  };
+}
+function stopPadLive() {
+  if (!P.es) return;
+  P.es.close();
+  P.es = null;
+}
+
+function renderPadLive() {
+  const L = P.live, on = !!(L && L.c);
+  $('ppStage').classList.toggle('off', !on);
+  $('ppHint').hidden = !on;
+  renderPadPlate();
+  const fam = padFamily();
+  if (fam !== P.artFamily) { loadPadArt(fam); return; }      // 换了一种手柄：换图（换好了会再画一次）
+  const art = P.art;
+  if (!art) return;
+  art.classList.toggle('live', on);
+  const b = on ? L.b : 0;
+  if (P.capturing) renderPadHeld();
+  for (const el of art.querySelectorAll('[data-b]')) {
+    const k = el.dataset.b;
+    // 扳机按力度显示，见下；改键时这一轮按过的键（组合键里已经松开的也算）一直亮着
+    el.classList.toggle('on', (P.capturing && P.held.includes(k)) || (k !== 'L2' && k !== 'R2' && !!(b & PB[k])));
+  }
+  for (const k of ['L2', 'R2']) {
+    const lvl = art.querySelector('[data-lvl="' + k + '"]'), x = on ? L[k.toLowerCase()] : 0;
+    if (lvl) lvl.style.fillOpacity = x > 0.01 ? (0.2 + 0.8 * x).toFixed(3) : '0';
+  }
+  for (const [k, x, y] of [['L3', on ? L.lx : 0, on ? L.ly : 0], ['R3', on ? L.rx : 0, on ? L.ry : 0]]) {
+    const s = P.sticks[k];
+    if (!s) continue;
+    P.stickOff[k] = [x * P.travel, y * P.travel];
+    s.el.setAttribute('transform', 'translate(' + (x * P.travel).toFixed(2) + ' ' + (y * P.travel).toFixed(2) + ') ' + s.base);
+  }
+  const box = art.querySelector('[data-touches]'), pts = on ? L.t || [] : [];
+  if (box) {
+    while (box.childNodes.length > pts.length) box.lastChild.remove();
+    while (box.childNodes.length < pts.length) {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('r', '6.5');
+      box.append(c);
+    }
+    pts.forEach(([x, y], i) => {
+      box.childNodes[i].setAttribute('cx', (TOUCH_AREA.x + x * TOUCH_AREA.w).toFixed(1));
+      box.childNodes[i].setAttribute('cy', (TOUCH_AREA.y + y * TOUCH_AREA.h).toFixed(1));
+    });
+  }
+  renderPadReads();
+}
+
+// 铭牌：名称、连接、电量（DualSense 每 10% 报一次；Xbox 手柄不显示）；没连上时说怎么连、支持哪些手柄。内容变了才重建
+function renderPadPlate() {
+  const L = P.live, on = !!(L && L.c), info = P.info || {}, all = info.supported || [], other = info.unsupported || [];
+  const bat = on && L.bat > 0 ? L.bat : 0, chg = on ? L.chg : 0, step = on && !bat && L.bst > 0 ? L.bst : 0;
+  const sig = [on, on ? L.f : '', bat, chg, step, all.join(), other.join()].join('|');
+  if (sig === P.plateSig) return;
+  P.plateSig = sig;
+  const pl = $('ppPlate'), supported = all.length ? tr('支持 ' + all.join('、'), 'Supports ' + all.join(', ')) : '';
+  pl.textContent = '';
+  if (!on) {
+    pl.append(h('div', { class: 'subtitle' }, tr('未检测到手柄', 'No controller detected')),
+      h('div', { class: 'lead' }, tr('请开启手柄，或通过 USB 线连接电脑', 'Switch on your controller, or connect it with a USB cable')));
+    if (supported) pl.append(h('div', { class: 'caption', style: 'margin-top: 6px' }, supported));
+  } else {
+    const st = h('div', { class: 'pp-plate-st' }, h('span', { class: 'dot' }), h('span', {}, tr('已连接', 'Connected')));
+    if (bat) {
+      // 充电时电池图标里多一道闪电，文字只写百分比；电量低（没在充电）时变红
+      const b = h('span', { class: 'pp-batt' + (chg > 0 ? ' chg' : '') + (bat <= 15 && !chg ? ' low' : ''), html: PAD_I.batt }, h('span', { class: 'num' }, bat + '%'));
+      b.querySelector('.fill').setAttribute('width', (15 * bat / 100).toFixed(2));
+      b.title = (chg === 2 ? tr('已充满 · ', 'Fully charged · ') : chg === 1 ? tr('充电中 · ', 'Charging · ') : '')
+        + tr('电量以 10% 为单位', 'Reported in steps of 10%');
+      st.append(h('span', { class: 'mid' }, '·'), b);
+    } else if (step) {
+      // Xbox 手柄只报四档电量，也不报是否在充电（接着线时不报，就不显示）；只有快没电时变红
+      const word = [, tr('电量极低', 'Battery very low'), tr('电量低', 'Battery low'), tr('电量中等', 'Battery medium'), tr('电量充足', 'Battery full')][step];
+      const b = h('span', { class: 'pp-batt' + (step === 1 ? ' low' : ''), html: PAD_I.batt }, h('span', {}, word));
+      b.querySelector('.fill').setAttribute('width', (15 * [0, 0.1, 0.33, 0.66, 1][step]).toFixed(2));
+      b.title = tr('Xbox 手柄仅提供四档电量', 'Xbox controllers report four battery levels');
+      st.append(h('span', { class: 'mid' }, '·'), b);
+    }
+    if (supported) st.append(h('button', { class: 'pp-info', 'data-tip': 'pads', 'aria-label': tr('支持的手柄', 'Supported controllers'), html: PAD_I.info }));
+    pl.append(h('div', { class: 'subtitle' }, L.f), st);
+  }
+  if (other.length) pl.append(h('div', { class: 'caption', style: 'margin-top: 4px' },
+    tr('检测到 ' + other.length + ' 个暂不支持的手柄（' + other.join('、') + '）', 'Unsupported controllers connected: ' + other.join(', '))));
+  padLayout();      // 铭牌大小变了：重新摆
+}
+
+// 实时读数：摇杆离开中心、扳机按下时，贴在那个部位旁边出现；回到静止 1.5 秒后淡出。所以平时图上没有数字，摇杆漂移时数字一直挂着
+function renderPadReads() {
+  const L = P.live, on = !!(L && L.c) && !!P.art && !!P.geo, now = performance.now(), g = P.geo, xbox = P.artFamily === 'xbox';
+  const sign = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+  let later = false;
+  for (const k of ['L2', 'R2', 'L3', 'R3']) {
+    let r = P.reads[k];
+    if (!r) { r = P.reads[k] = { el: h('div', { class: 'pp-read num' }), at: -1e9 }; $('ppReads').append(r.el); }
+    const trig = k === 'L2' || k === 'R2';
+    const x = !on ? 0 : trig ? L[k.toLowerCase()] : k === 'L3' ? L.lx : L.rx, y = !on || trig ? 0 : k === 'L3' ? L.ly : L.ry;
+    const moved = on && (trig ? x > 0.02 : Math.hypot(x, y) > 0.2);      // 摇杆静止时本来就有一点偏（约 0.1），和系统建议的死区差不多才算「推了」
+    if (moved) r.at = now;
+    const b = on && padBox(k), show = !!b && now - r.at < 1500;
+    r.el.classList.toggle('show', show);
+    if (!show) continue;
+    if (!moved) later = true;
+    if (trig) {
+      r.el.innerHTML = '<b>' + (xbox ? (k === 'L2' ? 'LT' : 'RT') : k) + '</b>' + Math.round(x * 100) + '%';
+      r.el.style.left = (g.left + ((k === 'R2' ? b.x2 : b.x1) - g.vb.x) * g.k + (k === 'R2' ? 40 : -40)) + 'px';
+      r.el.style.top = (g.top + (b.y1 + 14 - g.vb.y) * g.k) + 'px';
+    } else {
+      r.el.textContent = sign(x) + ', ' + sign(y);
+      r.el.style.left = (g.left + ((b.x1 + b.x2) / 2 - g.vb.x) * g.k) + 'px';
+      r.el.style.top = (g.top + (b.y2 - g.vb.y) * g.k + 8) + 'px';
+    }
+  }
+  clearTimeout(P.readTimer);
+  if (later) P.readTimer = setTimeout(renderPadReads, 300);      // 回到静止了：过一会儿再看，到时候淡出
+}
+
+function renderPadSettings() {
+  const p = S.pad;
+  if (!p) return;
+  const fam = padFamily();
+  // 状态每隔几秒刷新一次都会叫到这里：设置没变就什么都不动（不重建标签、不重新排版，免得打断正在点的控件、滚动位置跳回顶部）
+  const sig = JSON.stringify([fam, P.artFamily, p.on, p.pause, p.light, p.bindings && p.bindings[fam], P.capturing, P.note, slotLengths(), quickSeconds(), EN]);
+  if (sig === P.setSig) return;
+  P.setSig = sig;
+  renderPadMenu(p, fam);
+  renderPadLight(p, fam);
+  // 打开菜单的键（组合键就是其中每一个）在图上高亮；改键时菜单要用的键变淡
+  if (P.art) {
+    const want = p.on && !P.capturing ? padBound(p, fam).keys : [];
+    for (const el of P.art.querySelectorAll('[data-b]')) {
+      el.classList.toggle('bound', want.includes(el.dataset.b));
+      el.classList.toggle('forbid', P.capturing && PAD_MENU_KEYS.includes(el.dataset.b));
+    }
+    P.art.classList.toggle('picking', P.capturing);
+  }
+  padLayout();
+}
+
+// 「保存菜单」标签：总开关、呼出键（只画按键图标）与「更改」、双击快速保存的时长、暂停游戏和它的提醒；改键时换成「请按下新的呼出键」
+function renderPadMenu(p, fam) {
+  const t = $('ppMenu'), pb = padBound(p, fam);
+  const row = (...kids) => h('div', { class: 'pp-tag-h' }, ...kids);
+  const info = (key, label) => h('button', { class: 'pp-info', 'data-tip': key, 'aria-label': label, html: PAD_I.info });
+  t.classList.toggle('hot', P.capturing);
+  t.textContent = '';
+  if (P.capturing) {
+    t.append(row(h('span', { class: 'ring' }), h('span', { class: 'pp-tag-t' }, tr('请按下新的呼出键', 'Press the new button')), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn', id: 'ppCancel' }, tr('取消', 'Cancel'))),
+      h('div', { class: 'pp-keyrow', id: 'ppHeld' }),
+      // 和说明气泡同一种排法：左边关键词，右边一句说明
+      h('dl', { class: 'pp-steps' },
+        h('dt', {}, tr('单键', 'Single')), h('dd', {}, tr('按下并松开', 'Press and release')),
+        h('dt', {}, tr('组合键', 'Combination')), h('dd', {}, tr('依次按下后松开，最多 3 个', 'Press in order, then release; up to three')),
+        h('dt', {}, tr('点选', 'Click')), h('dd', {}, tr('直接点击图中的按键', 'Click a button in the picture')),
+        h('dt', { class: 'dim' }, tr('灰色按键', 'Greyed out')), h('dd', { class: 'dim' }, tr('用于操作菜单，不可选择', 'Operate the menu, can\'t be chosen'))));
+    P.heldSig = null;
+    renderPadHeld(true);
+    return;
+  }
+  const on = h('input', { type: 'checkbox', id: 'ppOn', 'aria-label': tr('用手柄呼出保存菜单', 'Open the save menu with the controller') });
+  on.checked = !!p.on;
+  t.append(row(h('span', { class: 'pp-tag-t' }, tr('保存菜单', 'Save menu')), info('menu', tr('关于保存菜单', 'About the save menu')),
+    h('span', { class: 'spacer' }), h('label', { class: 'toggle' }, on)));
+  if (!p.on) t.append(h('p', { class: 'caption' }, tr('已关闭，手柄按键不会呼出保存菜单', 'Off. Controller buttons won\'t open the save menu')));
+  else {
+    // 呼出键只画按键图标，组合键用「+」连接（键名放在悬停提示里）；点它也能更改
+    const cap = padKeys(pb.keys, fam, 'button', { id: 'ppKey', title: (pb.name ? pb.name + ' · ' : '') + tr('点击更改', 'Click to change'),
+      'aria-label': tr('呼出键', 'Button') + (pb.name ? '：' + pb.name : '') });
+    if (!pb.keys.length) cap.append('?');
+    // 双击快速保存：从设好的几个时长里选一个
+    const sel = h('select', { class: 'combo pp-quick', id: 'ppQuick', 'aria-label': tr('双击快速保存的时长', 'Length saved by a double press') });
+    const quick = quickSeconds();
+    for (const s of slotLengths()) {
+      const o = h('option', { value: String(s) }, fmtSpan(s));
+      if (s === quick) o.selected = true;
+      sel.append(o);
+    }
+    t.append(h('div', { class: 'pp-keyrow' }, h('span', {}, tr('呼出键', 'Button')), h('span', { class: 'spacer' }), cap, h('button', { class: 'btn', id: 'ppChange' }, tr('更改', 'Change'))),
+      row(h('span', {}, tr('双击快速保存', 'Double press saves')), h('span', { class: 'spacer' }), sel));
+  }
+  if (P.note) {
+    const note = h('div', { class: 'note bad' });
+    if (P.note.icon) note.append(padIcon(P.note.icon, null, P.note.family), ' ');
+    note.append(P.note.text);
+    t.append(note);
+  }
+  if (p.on) {
+    const pause = h('input', { type: 'checkbox', id: 'ppPause', 'aria-label': tr('呼出菜单时暂停游戏', 'Pause the game while the menu is open') });
+    pause.checked = !!p.pause;
+    t.append(h('div', { class: 'pp-sep' }), row(h('span', {}, tr('呼出菜单时暂停游戏', 'Pause the game while the menu is open')), h('span', { class: 'spacer' }), h('label', { class: 'toggle' }, pause)),
+      h('div', { class: 'pp-risk caption', html: PAD_I.warn }, h('span', {}, tr('联机游戏建议关闭', 'Not recommended for online games')), info('pause', tr('关于暂停游戏', 'About pausing the game'))));
+  }
+}
+
+// 改键时：已经按住的键排成一串键帽（按先后），后面一个虚线的「…」等下一个键
+function renderPadHeld(force) {
+  const box = $('ppHeld');
+  if (!box) return;
+  const b = P.live && P.live.c ? P.live.b : 0, fam = padFamily();
+  const now = Object.keys(PB).filter(k => !PAD_MENU_KEYS.includes(k) && (b & PB[k]));
+  // 和后台记组合键一样：这一轮按过的键都算（按住前面的、点一下最后一个，点完松开的那个也留着），按先后排；全部松开时后台才定下来
+  P.held = P.held.concat(now.filter(k => !P.held.includes(k))).slice(0, 3);
+  const sig = P.held.join('+');
+  if (!force && sig === P.heldSig) return;
+  P.heldSig = sig;
+  box.textContent = '';
+  const keys = padKeys(P.held, fam);
+  if (P.held.length < 3) {
+    if (P.held.length) keys.append(h('span', { class: 'plus' }, '+'));
+    keys.append(h('span', { class: 'pp-wait' }, '…'));
+  }
+  box.append(keys);
+  if (!force) padLayout();          // 引线接到第一个按住的键上
+}
+
+// 灯带颜色：默认（软件不改）、几种常用色、关灯，最后一个是自选。只有 DualSense 有灯带
+const PAD_LIGHTS = [['#FFFFFF', '白色', 'White'], ['#0040FF', '蓝色', 'Blue'], ['#FF0000', '红色', 'Red'], ['#00FF20', '绿色', 'Green'],
+  ['#FF3CA0', '粉色', 'Pink'], ['#8000FF', '紫色', 'Purple'], ['#FF5A00', '橙色', 'Orange'], ['#000000', '关灯', 'Off']];
+function renderPadLight(p, fam) {
+  const lt = $('ppLight');
+  lt.hidden = fam !== 'dualsense';
+  lt.classList.toggle('dim', P.capturing);
+  const box = $('ppSwatches'), cur = (p.light || '').toUpperCase();
+  if (!box.childNodes.length) {
+    for (const [c, zh, en] of PAD_LIGHTS) {
+      const b = h('button', { class: 'pp-sw' + (c === '#000000' ? ' dark' : ''), 'data-c': c, title: tr(zh, en), 'aria-label': tr(zh, en) });
+      b.style.setProperty('--c', c);
+      box.append(b);
+    }
+    box.onclick = e => {
+      const b = e.target.closest('button.pp-sw');
+      if (b && (S.pad.light || '').toUpperCase() !== b.dataset.c) applyPad({ light: b.dataset.c });
+    };
+    // 自定义：一条彩虹色带，拖动时手柄图上的灯带跟着变色，松手才写进手柄（不用系统取色框：里面的吸管在这里用不了）
+    const hue = $('ppHue');
+    hue.setAttribute('aria-label', tr('自定义颜色', 'Custom colour'));
+    hue.oninput = () => {
+      const c = hueHex(+hue.value);
+      hue.style.setProperty('--c', c);
+      hue.classList.add('on');
+      for (const b of box.children) b.classList.remove('on');
+      $('ppLightDef').classList.remove('on');
+      $('ppLightName').textContent = tr('自定义', 'Custom');
+      paintLightBar(c);
+    };
+    hue.onchange = () => applyPad({ light: hueHex(+hue.value) });
+    $('ppLightDef').onclick = () => { if (S.pad.light) applyPad({ light: '' }); };
+  }
+  let preset = false;
+  for (const b of box.querySelectorAll('button.pp-sw')) {
+    const on = b.dataset.c === cur;
+    if (on) preset = true;
+    b.classList.toggle('on', on);
+  }
+  // 色带上的圆钮：停在当前颜色的色相上（白色、关灯、默认没有色相，圆钮不动）；只有自定义颜色时才带选中的框
+  const hue = $('ppHue'), mine = cur !== '' && !preset, hit = PAD_LIGHTS.find(l => l[0] === cur);
+  hue.classList.toggle('on', mine);
+  if (mine || (hit && cur !== '#FFFFFF' && cur !== '#000000')) hue.value = String(hexHue(cur));
+  hue.style.setProperty('--c', hueHex(+hue.value));
+  $('ppLightDef').classList.toggle('on', cur === '');
+  $('ppLightName').textContent = cur === '' ? tr('跟随系统', 'System') : hit ? tr(hit[1], hit[2]) : tr('自定义', 'Custom');
+  paintLightBar(cur);
+}
+// 色相（0–359）和颜色互换：色带上都是饱和度、亮度拉满的颜色（灯带上最鲜艳）
+function hueHex(hue) {
+  const f = n => { const k = (n + hue / 30) % 12, v = 0.5 - 0.5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); };
+  return ('#' + f(0) + f(8) + f(4)).toUpperCase();
+}
+function hexHue(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  if (!d) return 0;
+  const hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return Math.round((hh * 60 + 360) % 360);
+}
+
+// 线稿上亮着的灯条换成选的颜色，画成透亮的样子（不要模糊的光晕）：图里灯条是一道渐变（触摸板下沿不亮，是灰色，不动），
+// 换成饱和的这个颜色、最亮那段稍微提亮；再用滤镜把灯条形状往里收一圈，按亮度叠一道清晰的白色"亮芯"，
+// 像光从里面透出来。关灯就画成灭的。默认时实际颜色由接收器或系统决定，软件不知道，按 PS 手柄常见的蓝色画。
+// 白光在白色机身上看不出来，画成略带冷色的白。
+function paintLightBar(c) {
+  const art = P.art, lit = art && P.artFamily === 'dualsense' && art.querySelector('[data-led="on"]');
+  if (!lit) return;
+  art.classList.toggle('lightoff', c === '#000000');
+  const id = /#([^")]+)/.exec(lit.style.fill || '');
+  const grad = id && art.getElementById(id[1]);
+  if (!grad) return;
+  let rgb = c && c !== '#000000' ? [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)) : [0, 85, 255];
+  // 接近白色（三个通道都很亮）才按白光画；黄色、青色这些亮但饱和的颜色照原色画
+  if (Math.min(...rgb) > 200) rgb = [170, 200, 255];
+  const mix = (k, w) => 'rgb(' + rgb.map(x => Math.round(x * k + 255 * w)).join(',') + ')';
+  for (const s of grad.querySelectorAll('stop')) {
+    if (!s.dataset.orig) s.dataset.orig = s.style.stopColor;
+    const o = s.dataset.orig.match(/\d+/g).map(Number);
+    if (o[2] >= 120) s.style.stopColor = o[2] > 155 ? mix(0.88, 0.12) : mix(1, 0);    // 最亮那段 / 其余
+  }
+  if (!art.getElementById('ppCore')) {
+    // 亮芯：形状往里收 1.1 个单位；颜色是灯光本身的颜色提亮一些（不是纯白，免得发白），不透明度按亮度（暗处、下沿几乎没有）
+    const defs = art.querySelector('defs') || art.insertBefore(document.createElementNS('http://www.w3.org/2000/svg', 'defs'), art.firstChild);
+    defs.insertAdjacentHTML('beforeend', '<filter xmlns="http://www.w3.org/2000/svg" id="ppCore" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">'
+      + '<feMorphology in="SourceGraphic" operator="erode" radius="1.1" result="thin"/>'
+      + '<feColorMatrix in="thin" type="matrix" values="0.6 0 0 0 0.4  0 0.6 0 0 0.4  0 0 0.6 0 0.4  0.4 0.4 0.4 0 -0.25" result="core"/>'
+      + '<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="core"/></feMerge></filter>');
+  }
+  lit.setAttribute('filter', 'url(#ppCore)');
+}
+
+// ---- 版式：随窗口变化的规则都在这里
+// 1. 手柄宽 W 取三者最小：横向放得下（两侧各留一枚标签 + 间距）、纵向放得下（上方灯带标签 + 下方铭牌）、上限 1160。
+// 2. 标签和铭牌不缩放，离手柄外沿 gap；gap = 展台宽 × 3%，限制在 36–112：窗口越宽引线越长，但标签不会被甩到窗口边上。
+// 3. 整组（标签 + 手柄 + 铭牌）在展台里水平居中，垂直方向放在 46% 处（视觉中心略偏上）；展台四边贴住页面边距，标题行仍从左边排起。
+// 4. 窄到两侧放不下标签时，切到紧凑排法：手柄在上、铭牌在下，两枚标签并排在最下面，不画引线，页面可以上下滚动。
+// 「保存菜单」标签在手柄左侧（打开菜单的键在右半边时换到右侧），标题行对准那个键；改键时位置不动，引线接到第一个按住的键。
+function padLayout() {
+  const st = $('ppStage'), art = P.art, page = $('pads');
+  if (!art || page.hidden) return;
+  // 下面先把展台的高度清掉再量，页面会在这一下变短：先记住滚到哪了，排完再放回去（不然紧凑排法下会跳回顶部）
+  const scrolled = page.scrollTop;
+  padLayoutNow(st, art);
+  page.scrollTop = scrolled;
+}
+function padLayoutNow(st, art) {
+  st.style.height = '';
+  st.classList.remove('compact');
+  const sw = st.clientWidth, sh = st.clientHeight, vb = art.viewBox.baseVal, ratio = vb.width / vb.height;
+  const fam = P.artFamily, light = fam === 'dualsense', menu = $('ppMenu'), lt = $('ppLight'), pl = $('ppPlate');
+  const tagW = menu.offsetWidth, gap = clampN(sw * 0.03, 36, 112), topOver = light ? 56 : 0, plateH = pl.offsetHeight + 20;
+  const byW = sw - 2 * (16 + tagW + gap), byH = (sh - topOver - plateH - 24) * ratio;
+  if (byW < 520) { padLayoutCompact(st, sw, vb, ratio); return; }
+  P.compact = false;
+  const W = Math.max(320, Math.min(byW, byH, 1160)), H = W / ratio, k = W / vb.width;
+  const top = Math.max(topOver + 16, (sh - (topOver + H + plateH)) * 0.46 + topOver), left = (sw - W) / 2;
+  Object.assign($('ppArt').style, { left: left + 'px', top: top + 'px', width: W + 'px' });
+  P.geo = { left, top, k, vb };
+  const at = (x, y) => [left + (x - vb.x) * k, top + (y - vb.y) * k];
+  const lines = [];
+
+  // 灯带标签：右上方，引线从灯带右端往上，绕过 R2 上方接到标签
+  let lightBottom = -1;
+  if (light) {
+    const a = at(PAD_LIGHT_END[0], PAD_LIGHT_END[1]), hy = top - 22, lx = left + W + gap;
+    Object.assign(lt.style, { left: lx + 'px', top: (hy - 24) + 'px' });
+    lightBottom = hy - 24 + lt.offsetHeight;
+    lines.push({ hot: false, pts: [[lx, hy], [a[0], hy], a] });
+  }
+
+  // 保存菜单标签
+  const p = S.pad, pb = padBound(p, fam), key0 = pb.keys[0] || 'Create', kb = padBox(key0);
+  if (kb) {
+    const right = (kb.x1 + kb.x2) / 2 > vb.x + vb.width * 0.55;
+    const lane = !P.capturing && PAD_LANE[fam] && PAD_LANE[fam][key0];
+    const mx = right ? left + W + gap : left - gap - tagW;
+    let my = clampN((lane ? at(0, lane)[1] : at(0, (kb.y1 + kb.y2) / 2)[1]) - 24, 0, Math.max(0, sh - menu.offsetHeight));
+    if (right && light && my < lightBottom + 12) my = lightBottom + 12;          // 右边已经有灯带标签：排到它下面
+    Object.assign(menu.style, { left: mx + 'px', top: my + 'px' });
+    const target = P.capturing ? (P.held[0] && padBox(P.held[0])) : p && p.on ? kb : null;
+    if (target) {
+      const tr2 = target === kb ? right : (target.x1 + target.x2) / 2 > vb.x + vb.width * 0.55;
+      let a = tr2 ? at(target.x2 + 1, (target.y1 + target.y2) / 2) : at(target.x1 - 1, (target.y1 + target.y2) / 2);
+      if (lane) a = at((target.x1 + target.x2) / 2, target.y1 - 1);
+      const sx = right ? mx : mx + tagW, hy = my + 24;
+      lines.push({ hot: P.capturing, pts: lane ? [[sx, hy], [a[0], hy], a] : [[sx, hy], [sx + (right ? -18 : 18), hy], a] });
+    }
+  }
+
+  // 铭牌：手柄正下方
+  Object.assign(pl.style, { left: (left + W / 2 - pl.offsetWidth / 2) + 'px', top: (top + H + 20) + 'px' });
+  $('ppLeaders').innerHTML = lines.map(l => '<g class="' + (l.hot ? 'hot' : '') + '"><path d="M' + l.pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L')
+    + '"/><circle cx="' + l.pts[l.pts.length - 1][0].toFixed(1) + '" cy="' + l.pts[l.pts.length - 1][1].toFixed(1) + '" r="3.5"/></g>').join('');
+  renderPadReads();
+  placePadTip();
+}
+
+function padLayoutCompact(st, sw, vb, ratio) {
+  P.compact = true;
+  st.classList.add('compact');
+  const W = Math.min(sw - 32, 760), H = W / ratio, left = (sw - W) / 2, top = 24;
+  Object.assign($('ppArt').style, { left: left + 'px', top: top + 'px', width: W + 'px' });
+  P.geo = { left, top, k: W / vb.width, vb };
+  const pl = $('ppPlate');
+  Object.assign(pl.style, { left: (left + W / 2 - pl.offsetWidth / 2) + 'px', top: (top + H + 20) + 'px' });
+  const tags = [$('ppMenu'), $('ppLight')].filter(x => !x.hidden);
+  const rowW = tags.reduce((s, x) => s + x.offsetWidth, 0) + 12 * (tags.length - 1);
+  let x = Math.max(16, (sw - rowW) / 2), y = top + H + 20 + pl.offsetHeight + 24, bottom = y;
+  for (const t of tags) {
+    if (x + t.offsetWidth > sw - 16) { x = 16; y = bottom + 12; }
+    Object.assign(t.style, { left: x + 'px', top: y + 'px' });
+    x += t.offsetWidth + 12;
+    bottom = Math.max(bottom, y + t.offsetHeight);
+  }
+  st.style.height = (bottom + 24) + 'px';
+  $('ppLeaders').innerHTML = '';
+  renderPadReads();
+  placePadTip();
+}
+
+// 说明气泡：页面上的 ⓘ 都一样，点一下打开、再点或点别处收起。内容按 data-tip 取：
+// 标题、一句话讲它是做什么的（lead），下面是「关键词 — 说明」的对照行（rows，第三项 'warn' 表示需要注意的一行）
+const PAD_TIPS = {
+  menu: () => ({
+    title: tr('保存菜单', 'Save menu'),
+    lead: tr('在游戏中用手柄保存最近的画面', 'Save recent gameplay with your controller'),
+    rows: [
+      [tr('按下', 'Press'), tr('打开保存菜单，选择要保存的时长', 'Opens the save menu to choose a length')],
+      [tr('双击', 'Double-press'), tr('跳过菜单，直接保存 ', 'Skips the menu and saves the last ') + fmtSpan(quickSeconds())],
+      [tr('组合键', 'Combination'), tr('按住前面的键，再按下或双击最后一个', 'Hold the first buttons, then press or double-press the last')]
+    ]
+  }),
+  pause: () => ({
+    title: tr('呼出菜单时暂停游戏', 'Pause the game while the menu is open'),
+    lead: tr('游戏在后台同样会响应手柄，暂停可避免误操作', 'Games still respond to the controller in the background'),
+    rows: [
+      [tr('开启', 'On'), tr('菜单打开期间冻结游戏，关闭菜单后自动恢复', 'The game freezes while the menu is open and resumes when it closes')],
+      [tr('关闭', 'Off'), tr('游戏照常运行，菜单中的按键也会传入游戏', 'The game keeps running and also receives your menu input')],
+      [tr('联机游戏', 'Online games'), tr('无法真正暂停，可能导致掉线，建议关闭', 'Can\'t really be paused and may disconnect: turn this off'), 'warn']
+    ]
+  }),
+  pads: () => {
+    const all = (P.info && P.info.supported) || [];
+    const ps = all.filter(n => /^DualSense/i.test(n)), xb = all.filter(n => /^Xbox/i.test(n)), rest = all.filter(n => !ps.includes(n) && !xb.includes(n));
+    return {
+      title: tr('支持的手柄', 'Supported controllers'),
+      rows: [ps.length && ['PlayStation', ps.join(tr('、', ', '))], xb.length && ['Xbox', xb.join(tr('、', ', '))], rest.length && [tr('其他', 'Other'), rest.join(tr('、', ', '))],
+        [tr('兼容手柄', 'Compatible'), tr('支持 XInput 的第三方手柄', 'Third-party controllers that support XInput')]].filter(Boolean)
+    };
+  }
+};
+function placePadTip() {
+  const tip = $('ppTip'), btn = P.tip && document.querySelector('#ppStage .pp-info[data-tip="' + P.tip + '"]');
+  tip.hidden = !btn;
+  if (!btn) return;
+  const c = PAD_TIPS[P.tip](), dl = h('dl');
+  for (const [term, desc, cls] of c.rows) dl.append(h('dt', cls ? { class: cls } : {}, term), h('dd', cls ? { class: cls } : {}, desc));
+  tip.textContent = '';
+  tip.append(h('strong', {}, c.title));
+  if (c.lead) tip.append(h('div', { class: 'lead' }, c.lead));
+  tip.append(dl);
+  const s = $('ppStage').getBoundingClientRect(), b = btn.getBoundingClientRect();
+  tip.style.left = clampN(b.left - s.left - 12, 8, s.width - tip.offsetWidth - 8) + 'px';
+  let top = b.bottom - s.top + 8;
+  if (top + tip.offsetHeight > s.height - 8) top = b.top - s.top - 8 - tip.offsetHeight;      // 下面放不下（比如铭牌上的 ⓘ）就放到上面
+  tip.style.top = Math.max(8, top) + 'px';
+}
+
+async function applyPad(change) {
+  if (!S.pad) return;
+  P.busy = true;
+  try {
+    const r = await api('/api/pad', Object.assign({ on: S.pad.on, pause: S.pad.pause }, change));
+    S.pad = r;
+    P.info = r;
+  } catch (e) { fail(e); }
+  P.busy = false;
+  P.plateSig = '';
+  P.setSig = '';                // 存不了时也重画一遍，开关回到真实的状态
+  renderPadSettings();
+  renderPadPlate();
+}
+
+async function capturePadButton() {
+  if (P.capturing) { stopPadCapture(); return; }
+  P.capturing = true;
+  P.note = '';
+  P.held = [];
+  P.tip = false;
+  renderPadSettings();
+  try {
+    const r = await api('/api/pad/capture', {});
+    if (!P.capturing) return;                     // 已经取消了，或者离开了这一页
+    P.capturing = false;
+    if (r.button) await applyPad({ button: r.button });
+    else if (r.refused) {
+      // 方向键、摇杆没有单独的图标：用文字
+      const icon = ['Cross', 'Circle'].includes(r.pressed) ? r.pressed : '';
+      P.note = { icon, family: r.familyId, text: icon ? tr('用于操作菜单，请选择其他按键', 'operates the menu. Choose another button.')
+        : tr(r.buttonName + '用于操作菜单，请选择其他按键', 'The ' + r.buttonName + ' operates the menu. Choose another button.') };
+    }
+    else if (r.tooMany) P.note = { text: tr('组合键最多支持 3 个按键，请重新设置', 'A combination can have up to three buttons. Try again.') };
+    else if (r.timeout) P.note = { text: tr('未检测到按键，请确认手柄已连接', 'No button press detected. Check that the controller is connected.') };
+  } catch (e) {
+    P.capturing = false;
+    fail(e);
+  }
+  renderPadSettings();
+  renderPadLive();          // 改键时一直亮着的键：按真实状态重画
+}
+function stopPadCapture() {
+  if (!P.capturing) return;
+  P.capturing = false;
+  api('/api/pad/capture', { cancel: true }).catch(() => {});
+  renderPadSettings();
+  renderPadLive();
+}
+
+async function openPadsPage() {
+  P.note = '';
+  P.plateSig = '';
+  renderPadSettings();
+  renderPadLive();
+  loadPadArt(padFamily());
+  startPadLive();
+  try {
+    P.info = await api('/api/pad');               // 认得哪些手柄、还接着哪些不认得的
+    if (!P.busy) S.pad = P.info;
+  } catch (e) { fail(e); }
+  renderPadSettings();
+  renderPadPlate();
+}
+function closePadsPage() {
+  stopPadCapture();
+  stopPadLive();
+  P.tip = null;
+}
+$('ppMenu').addEventListener('change', e => {
+  if (e.target.id === 'ppOn') applyPad({ on: e.target.checked });
+  else if (e.target.id === 'ppPause') applyPad({ pause: e.target.checked });
+  else if (e.target.id === 'ppQuick') applyPad({ quick: +e.target.value });
+});
+$('ppMenu').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'ppChange' || b.id === 'ppKey') capturePadButton();
+  else if (b.id === 'ppCancel') stopPadCapture();
+});
+// ⓘ：点一下打开说明气泡，再点同一个或点别处收起，点另一个就换成它的
+document.addEventListener('click', e => {
+  const b = e.target.closest('#ppStage .pp-info[data-tip]');
+  if (b) { P.tip = P.tip === b.dataset.tip ? null : b.dataset.tip; placePadTip(); return; }
+  if (P.tip && !e.target.closest('#ppTip')) { P.tip = null; placePadTip(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('pads').hidden) return;
+  if (P.tip) { P.tip = null; placePadTip(); }
+  else if (P.capturing) stopPadCapture();
+});
+window.addEventListener('resize', () => { if (!$('pads').hidden) padLayout(); });
 $('btnStop').onclick = stopRec;
 $('btnFolder').onclick = () => api('/api/openfolder', {}).catch(fail);
 $('btnPlay').onclick = togglePlay;
@@ -2359,13 +3441,103 @@ document.addEventListener('click', e => {
 function store(key, val) { try { localStorage.setItem(key, val); } catch (_) { /* 忽略 */ } }
 function load(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
 
+// ---------- 音量：按钮 + 鼠标移上去时弹出的竖条；↑ ↓ 键、滚轮也能调 ----------
 function renderVol() {
-  $('btnMute').innerHTML = (v.muted || v.volume === 0) ? ICON.mute : ICON.vol;
-  $('vol').style.setProperty('--p', (v.muted ? 0 : v.volume * 100) + '%');
+  const pct = v.muted ? 0 : Math.round(v.volume * 100);
+  $('btnMute').innerHTML = pct === 0 ? ICON.mute : ICON.vol;
+  $('volPct').textContent = pct;
+  $('volFill').style.height = pct + '%';
+  $('volKnob').style.bottom = pct + '%';
 }
-$('vol').oninput = () => { v.volume = +$('vol').value; v.muted = false; store('vol', v.volume); renderVol(); };
-$('vol').onchange = () => $('vol').blur();
-$('btnMute').onclick = () => { v.muted = !v.muted; renderVol(); };
+function setVolume(x, osd) {
+  x = clamp(Math.round(x * 100) / 100, 0, 1);
+  v.volume = x;
+  v.muted = false;
+  store('vol', x);
+  renderVol();
+  if (osd) showOsd(tr('音量 ', 'Volume ') + Math.round(x * 100) + '%');
+}
+function toggleMute() {
+  if (v.muted || v.volume === 0) { v.muted = false; if (v.volume === 0) v.volume = 0.5; store('vol', v.volume); }
+  else v.muted = true;
+  renderVol();
+  showOsd(v.muted ? tr('静音', 'Muted') : tr('音量 ', 'Volume ') + Math.round(v.volume * 100) + '%');
+}
+$('btnMute').onclick = toggleMute;
+let volGrab = false;
+function volAt(y) { const r = $('volTrack').getBoundingClientRect(); setVolume(1 - (y - r.top) / r.height); }
+$('volTrack').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  volGrab = true;
+  $('volBox').classList.add('active');                     // 拖着的时候鼠标出了框也不收起
+  try { $('volTrack').setPointerCapture(e.pointerId); } catch (_) { /* 捕获失败也能拖 */ }
+  volAt(e.clientY);
+  e.preventDefault();
+});
+$('volTrack').addEventListener('pointermove', e => { if (volGrab) volAt(e.clientY); });
+for (const ev of ['pointerup', 'pointercancel']) $('volTrack').addEventListener(ev, () => { volGrab = false; $('volBox').classList.remove('active'); });
+$('volBox').addEventListener('wheel', e => {
+  e.preventDefault();
+  setVolume((v.muted ? 0 : v.volume) + (e.deltaY < 0 ? 0.05 : -0.05));
+}, { passive: false });
+
+// ---------- 画面上方的短提示 ----------
+let osdTimer = 0;
+function showOsd(text, ms) {
+  const o = $('osd');
+  o.textContent = text;
+  o.hidden = false;
+  clearTimeout(osdTimer);
+  if (ms !== 0) osdTimer = setTimeout(() => { o.hidden = true; }, ms || 800);
+}
+function hideOsd() { clearTimeout(osdTimer); $('osd').hidden = true; }
+
+// ---------- ← → 的按法（平时，和 B 站等播放器一样）----------
+// 按一下：后退 / 前进 5 秒。按住 →：4 倍速播放，松开恢复。按住 ←：一直往回退，松开停下。
+// 裁剪时 ← → 仍是逐帧（按住 Shift 一次 1 秒），方便对准起点和终点。
+const HOLD = { dir: 0, timer: 0, long: false, rew: 0, wasPaused: true };
+function holdStart(dir) {
+  holdEnd(0, true);
+  HOLD.dir = dir; HOLD.long = false;
+  if (S.noVideo) return;                                   // 放不了的视频：只能一下一下跳
+  HOLD.timer = setTimeout(() => {
+    HOLD.long = true;
+    HOLD.wasPaused = v.paused;
+    S.previewing = false;
+    if (dir > 0) {
+      v.playbackRate = 4;                                // 最快的一档
+      if (v.paused) v.play().catch(() => {});
+      showOsd(tr('4 倍速播放中 ▶▶', 'Playing at 4× ▶▶'), 0);
+    } else {
+      if (!v.paused) v.pause();
+      HOLD.rew = setInterval(() => seek(curTime() - 1), 120);
+      showOsd(tr('◀◀ 快退中', '◀◀ Rewinding'), 0);
+    }
+  }, 350);
+}
+function holdEnd(dir, cancel) {
+  if (!HOLD.dir || (dir && dir !== HOLD.dir)) return;
+  clearTimeout(HOLD.timer);
+  clearInterval(HOLD.rew);
+  const d = HOLD.dir, long = HOLD.long;
+  HOLD.dir = 0; HOLD.long = false;
+  if (!long) {
+    if (!cancel && S.cur) {
+      S.previewing = false;
+      seek(curTime() + d * 5);
+      showOsd(d > 0 ? tr('前进 5 秒', 'Forward 5 s') : tr('后退 5 秒', 'Back 5 s'));
+    }
+    return;
+  }
+  hideOsd();
+  if (d > 0) { v.playbackRate = S.speed; if (HOLD.wasPaused) v.pause(); }
+  else if (!HOLD.wasPaused && S.cur) v.play().catch(() => {});
+}
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowRight') holdEnd(1);
+  else if (e.key === 'ArrowLeft') holdEnd(-1);
+});
+window.addEventListener('blur', () => holdEnd(0, true));
 // 播放速度：一排直接点选的按钮
 function renderSpeed() {
   const box = $('speed');
@@ -2403,11 +3575,27 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'Tab') trapTab(e, $('setup'));
     return;
   }
+  if (!$('pads').hidden && e.key === 'Escape' && P.capturing) { stopPadCapture(); return; }      // 手柄页：Esc 取消"按一下要用的键"
   if (!S.cur || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.target instanceof Element && e.target.matches('input, select, textarea')) return;
-  // 方向键：平时一次 1 秒（按住 Shift 5 秒）；裁剪时一次 1 帧（按住 Shift 1 秒），方便对准画面
+  // ↑ ↓：音量，一次 10%
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    setVolume((v.muted ? 0 : v.volume) + (e.key === 'ArrowUp' ? 0.1 : -0.1), true);
+    e.preventDefault();
+    return;
+  }
+  if (e.key === 'm' || e.key === 'M') { toggleMute(); e.preventDefault(); return; }
+  // 平时的 ← →：按一下跳 5 秒，按住 → 4 倍速、按住 ← 快退（见 holdStart）。按住时系统连发的按键不用管
+  if (!S.trim && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (!e.repeat) holdStart(e.key === 'ArrowRight' ? 1 : -1);
+    e.preventDefault();
+    return;
+  }
+  // 时间轴的缩放只在裁剪时有
+  if (!S.trim && ['+', '=', '-', '_', '0'].includes(e.key)) return;
+  // 裁剪时的方向键：一次 1 帧（按住 Shift 1 秒），方便对准画面
   const fd = frameDur();
-  const step = S.trim ? (e.shiftKey ? 1 : fd) : (e.shiftKey ? 5 : 1);
+  const step = e.shiftKey ? 1 : fd;
   const stepBy = dir => {
     S.previewing = false;
     if (S.trim) v.pause();
@@ -2454,8 +3642,13 @@ if (HOST) {
     else if (e.data === 'normal') setMax(false);
     else if (e.data === 'refresh') refresh();                          // 按快捷键或从托盘菜单保存：开始和结束时各来一次
     else if (typeof e.data === 'string' && e.data.startsWith('saving:')) saveProgress(parseFloat(e.data.slice(7)));      // 存得久时的进度
-    else if (e.data === 'hidden') { v.pause(); stopRecording(); }      // 窗口收进了托盘
+    else if (e.data === 'hidden') { v.pause(); stopRecording(); stopPadCapture(); stopPadLive(); }      // 窗口收进了托盘
     else if (e.data === 'askclose') askClose();                        // 点了关闭，而设置是"每次询问"
+    else if (e.data === 'library') {                                    // 在游戏里的"最近创建"卡片上选了"前往媒体相册"
+      if (S.cur && !S.trim) goHome();                                   // 正在裁剪的话不打断
+      if (!S.cur) showPage('home');
+      refresh();
+    }
   });
   if (!HOST.nativeDrag) {
     // 旧版系统组件不认 app-region，改为自己通知窗口开始拖动
@@ -2468,7 +3661,7 @@ window.addEventListener('focus', () => document.body.classList.remove('inactive'
 
 // ------------------------------------------------------------ 启动
 const savedVol = parseFloat(load('vol'));
-if (savedVol >= 0 && savedVol <= 1) { v.volume = savedVol; $('vol').value = savedVol; }
+if (savedVol >= 0 && savedVol <= 1) v.volume = savedVol;
 $('delSrc').checked = load('delSrc') === '1';
 const savedSpeed = parseFloat(load('speed'));
 if ([0.5, 1, 2, 4].includes(savedSpeed)) S.speed = savedSpeed;
@@ -2481,11 +3674,14 @@ refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 setInterval(() => { if (!HOST && !document.hidden && savingNow() !== null) refresh(); }, 400);      // 用浏览器窗口显示时没有人递进度：保存期间问得勤一些
 setInterval(() => { if (document.hidden) fetch(url('/api/ping', {})).catch(() => {}); }, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { refresh(); startPadLive(); }
+  else stopPadLive();                                  // 看不见手柄页时不用实时送手柄的样子
+});
 requestAnimationFrame(loop);
 
 // 给自动化测试用
-window.__app = { S, W, EN, seek, setIn, setOut, setTrim, setView, zoomAt, doExport, openFile, goHome, refresh, openSetup, applySetup, saveRecent, saveProgress, renderCapture, renderSetup, parseName, notify, deleteFile, capState, E, openSlots, closeSlots, saveSlots, addSlot, startRec, stopRec, askClose, closeSetup, cards };
+window.__app = { S, W, EN, seek, setIn, setOut, setTrim, setView, zoomAt, doExport, openFile, goHome, refresh, openSetup, applySetup, saveRecent, saveProgress, renderCapture, renderSetup, parseName, notify, deleteFile, capState, E, openSlots, closeSlots, saveSlots, addSlot, startRec, stopRec, askClose, closeSetup, cards, showPage, P, renderPadLive };
 })();
 </script>
 </body>

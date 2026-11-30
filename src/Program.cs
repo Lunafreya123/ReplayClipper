@@ -134,6 +134,8 @@ namespace ReplayClipper
         [STAThread]
         static int Main(string[] args)
         {
+            // 菜单暂停着游戏时的"看护"（见 CaptureMenu.cs 的 GamePause）：只做这一件事，别的都不碰
+            if (args.Length >= 3 && args[0] == "--resume-guard") return GamePause.Guard(args);
             EnableDpiAwareness();
             AppDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string dataOverride = Environment.GetEnvironmentVariable("REPLAYCLIP_DATA");
@@ -609,6 +611,7 @@ namespace ReplayClipper
             d["height"] = (p != null && p.Ok) ? p.Height : 0;
             d["fps"] = (p != null && p.Ok) ? Math.Round(p.Fps, 2) : 0;
             d["codec"] = (p != null && p.Ok) ? p.VCodec : "";
+            d["fav"] = IsFavorite(fi.Name);
             return d;
         }
 
@@ -643,6 +646,7 @@ namespace ReplayClipper
             st["rec"] = RecStateJson();
             st["ui"] = UiRequestJson();
             st["slots"] = SlotsJson(true);
+            st["pad"] = PadSummaryJson();
             st["lang"] = Lang;
             bool saving = Interlocked.Read(ref SaveStartedTicks) != 0;
             st["saving"] = saving;
@@ -911,6 +915,30 @@ namespace ReplayClipper
                     case "/api/ping":
                         SendJson(ctx, 200, Ok());
                         return;
+                    case "/api/pad":
+                        SendJson(ctx, 200, PadInfoJson());
+                        return;
+                    case "/overlay":
+                    {
+                        // 手柄保存后的"最近创建"卡片和看片的大窗口（见 Overlay.cs）
+                        string html = File.ReadAllText(Path.Combine(AppDir, "ui", "overlay.html"), Encoding.UTF8);
+                        html = html.Replace("<html lang=\"zh-CN\"", "<html lang=\"" + (Lang == "en" ? "en" : "zh-CN") + "\"");
+                        SendBytes(ctx, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html), null);
+                        return;
+                    }
+                    case "/ui/dualsense.svg":
+                    case "/ui/xbox.svg":
+                    case "/ui/pad-buttons.svg":
+                        // "手柄"页上的手柄图和按键图标（页面读进来放在自己里面，好让各个按键亮起来、图标能换颜色）
+                        SendBytes(ctx, 200, "image/svg+xml; charset=utf-8", File.ReadAllBytes(Path.Combine(AppDir, "ui", path.Substring(4))), "no-cache");
+                        return;
+                    case "/api/pad/live":
+                        // "手柄"页：事件流，手柄的样子一变就送过去，页面关掉为止
+                        await ServePadLive(ctx);
+                        return;
+                    case "/api/fakepad":
+                        SendJson(ctx, 200, FakePadState());
+                        return;
                     case "/api/rec/info":
                         SendJson(ctx, 200, RecInfo());
                         return;
@@ -937,9 +965,25 @@ namespace ReplayClipper
                         SendJson(ctx, 200, await Export(body));
                         return;
                     case "/api/delete":
-                        Recycle(SafePath(BodyStr(body, "f")));
+                    {
+                        string full = SafePath(BodyStr(body, "f"));
+                        Recycle(full);
+                        SetFavorite(Path.GetFileName(full), false);
                         SendJson(ctx, 200, Ok());
                         return;
+                    }
+                    case "/api/favorite":
+                    {
+                        // 收藏 / 取消收藏（"最近创建"卡片上的心形）
+                        string full = SafePath(BodyStr(body, "f"));
+                        object on;
+                        bool fav = body.TryGetValue("on", out on) && on is bool && (bool)on;
+                        SetFavorite(Path.GetFileName(full), fav);
+                        Dictionary<string, object> r = Ok();
+                        r["fav"] = fav;
+                        SendJson(ctx, 200, r);
+                        return;
+                    }
                     case "/api/reveal":
                         Process.Start("explorer.exe", "/select,\"" + SafePath(BodyStr(body, "f")) + "\"");
                         SendJson(ctx, 200, Ok());
@@ -1027,6 +1071,16 @@ namespace ReplayClipper
                     case "/api/fake":
                         SendJson(ctx, 200, FakeControl(body));
                         return;
+                    case "/api/pad":
+                        SendJson(ctx, 200, PadApply(body));
+                        return;
+                    case "/api/pad/capture":
+                        // 设置里的"按一下要用的键"：等到按了、取消了或者过了 20 秒才回
+                        SendJson(ctx, 200, await PadCaptureNext(body));
+                        return;
+                    case "/api/fakepad":
+                        SendJson(ctx, 200, FakePadControl(body));
+                        return;
                 }
             }
             throw new ApiError(404, "not found");
@@ -1112,32 +1166,37 @@ namespace ReplayClipper
             // a=1：要这一时刻确切的那一帧（时间轴放大以后用，相邻缩略图只隔零点几秒）。
             // 平时不需要：直接取前面最近的关键帧，只解码一帧，快得多。
             bool accurate = Q(q, "a") == "1";
+            byte[] jpg = await ThumbJpeg(full, t, h, accurate);
+            if (jpg == null || jpg.Length == 0) throw new ApiError(404, "no frame");
+            SendBytes(ctx, 200, "image/jpeg", jpg, "private, max-age=86400");
+        }
+
+        // 片段在 t 秒处的一帧（JPEG，高 h 像素）。主窗口的缩略图和手柄菜单上的封面都从这里拿，共用缓存
+        static async Task<byte[]> ThumbJpeg(string full, double t, int h, bool accurate)
+        {
             var fi = new FileInfo(full);
             string key = FileKey(fi) + "|" + t.ToString(accurate ? "F2" : "F1", Inv) + "|" + h + (accurate ? "|a" : "");
             byte[] jpg;
-            if (!ThumbCache.TryGetValue(key, out jpg))
+            if (ThumbCache.TryGetValue(key, out jpg)) return jpg;
+            await ThumbSem.WaitAsync();
+            try
             {
-                await ThumbSem.WaitAsync();
-                try
-                {
-                    string args = "-hide_banner -loglevel error -nostdin " + (accurate ? "" : "-noaccurate_seek ") + "-ss " + t.ToString("F3", Inv)
-                                  + " -i \"" + full + "\" -frames:v 1 -an -sn -vf scale=-2:" + h
-                                  + " -q:v 5 -f image2pipe -c:v mjpeg pipe:1";
-                    ProcResult r = await RunProcess(Ffmpeg, args, 20000);
-                    jpg = r.Stdout;
-                }
-                finally
-                {
-                    ThumbSem.Release();
-                }
-                if (jpg != null && jpg.Length > 0)
-                {
-                    if (ThumbCache.Count > 800) ThumbCache.Clear();
-                    ThumbCache[key] = jpg;
-                }
+                string args = "-hide_banner -loglevel error -nostdin " + (accurate ? "" : "-noaccurate_seek ") + "-ss " + t.ToString("F3", Inv)
+                              + " -i \"" + full + "\" -frames:v 1 -an -sn -vf scale=-2:" + h
+                              + " -q:v 5 -f image2pipe -c:v mjpeg pipe:1";
+                ProcResult r = await RunProcess(Ffmpeg, args, 20000);
+                jpg = r.Stdout;
             }
-            if (jpg == null || jpg.Length == 0) throw new ApiError(404, "no frame");
-            SendBytes(ctx, 200, "image/jpeg", jpg, "private, max-age=86400");
+            finally
+            {
+                ThumbSem.Release();
+            }
+            if (jpg != null && jpg.Length > 0)
+            {
+                if (ThumbCache.Count > 800) ThumbCache.Clear();
+                ThumbCache[key] = jpg;
+            }
+            return jpg;
         }
 
         // ------------------------------------------------------------------ 导出 / 删除
@@ -1383,6 +1442,9 @@ namespace ReplayClipper
                 if (d != null && d.TryGetValue("setupPrompted", out o)) SettingSetupPrompted = o is bool && (bool)o;
                 if (d != null && d.TryGetValue("legacyCleaned", out o)) SettingLegacyCleaned = o is bool && (bool)o;
 
+                // 用手柄打开保存菜单（见 CaptureMenu.cs）
+                if (d != null && d.TryGetValue("pad", out o) && o is Dictionary<string, object>) PadSettingsFrom((Dictionary<string, object>)o);
+
                 // 保存时长和快捷键（见 Background.cs）
                 List<Slot> slots = d != null && d.TryGetValue("slots", out o) ? SlotsFromSettings(o) : new List<Slot>();
                 if (slots.Count == 0)
@@ -1423,6 +1485,7 @@ namespace ReplayClipper
                 d["window"] = SettingWindow ?? "";
                 d["lang"] = SettingLang ?? "";
                 d["closeAction"] = SettingCloseAction;
+                d["pad"] = PadSettingsJson();
                 d["legacyCleaned"] = SettingLegacyCleaned;
                 if (!string.IsNullOrEmpty(SettingObsPath)) d["obsPath"] = SettingObsPath;      // 1.0 版留下的，卸载时清理 OBS 里的旧配置还用得着
                 string json = new JavaScriptSerializer().Serialize(d);
@@ -1621,7 +1684,7 @@ namespace ReplayClipper
 
         // ------------------------------------------------------------------ 登记到系统的"已安装的应用"
 
-        const string AppVersion = "2.0.2";
+        const string AppVersion = "2.1.0";
         const string UninstallKeyParent = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 
         // 注册表里这一条的名字。环境变量仅测试用（让测试拷贝登记到另一条上，不抢正式版的）

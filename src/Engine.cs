@@ -212,7 +212,79 @@ namespace ReplayClipper
         public SaveResult SaveLast(int seconds, string destPath, Action<double> progress)
         {
             if (Interlocked.Exchange(ref _saving, 1) == 1) throw new EngineException("busy", "another save is still running");
-            try { return DoSave(seconds, destPath, progress); }
+            try { return DoSave(seconds, destPath, progress, null); }
+            finally { Interlocked.Exchange(ref _saving, 0); }
+        }
+
+        /// <summary>
+        /// What was buffered at one moment: the helper's list of the footage (which costs it next to nothing) and
+        /// its promise to keep those files. <see cref="SaveFrom"/> later writes the last so-many seconds of it, so
+        /// the clip ends at the moment the snapshot was taken, however long ago that was. The files stay for five
+        /// minutes; <see cref="Hold"/> renews that. A snapshot that is not saved from must be given back with
+        /// <see cref="Release"/>.
+        /// </summary>
+        public sealed class Snapshot
+        {
+            internal long SaveId, Fps;
+            internal string Codec;
+            internal List<SegRef> Segs;
+            /// <summary>How much footage it holds, in seconds.</summary>
+            public double Seconds;
+        }
+
+        public Snapshot TakeSnapshot()
+        {
+            _lastUseUtc = DateTime.UtcNow;
+            Dictionary<string, object> m = Msg("save");
+            m["seconds"] = 0;
+            Dictionary<string, object> r = Request(_link, m, 30000);
+            Snapshot snap = new Snapshot();
+            snap.SaveId = Num(r, "saveId");
+            snap.Fps = Math.Max(1, Num(r, "fps"));
+            snap.Codec = Str(r, "codec");
+            snap.Segs = new List<SegRef>();
+            string dir = Str(r, "dir");
+            foreach (Dictionary<string, object> d in Items(r, "segments"))
+            {
+                SegRef g = new SegRef();
+                g.Path = Path.Combine(dir, Str(d, "file")); g.Bytes = Num(d, "bytes"); g.V = Num(d, "v"); g.A = Num(d, "a"); g.Ticks = Num(d, "ticks");
+                snap.Segs.Add(g);
+            }
+            if (snap.Segs.Count == 0)
+            {
+                Release(snap);
+                throw new EngineException("nothing_buffered", "the recording engine listed no footage");
+            }
+            SegRef last = snap.Segs[snap.Segs.Count - 1];
+            snap.Seconds = (last.V + last.Ticks - snap.Segs[0].V) / 90000.0;
+            return snap;
+        }
+
+        /// <summary>Keeps a snapshot's files for another five minutes.</summary>
+        public void Hold(Snapshot snap)
+        {
+            Dictionary<string, object> h = Msg("hold");
+            h["saveId"] = snap.SaveId;
+            try { Request(_link, h, 5000); } catch (EngineException) { }
+        }
+
+        /// <summary>Gives a snapshot back without saving from it.</summary>
+        public void Release(Snapshot snap)
+        {
+            Dictionary<string, object> rel = Msg("release");
+            rel["saveId"] = snap.SaveId;
+            try { Request(_link, rel, 5000); } catch (EngineException) { }
+        }
+
+        /// <summary>
+        /// Like <see cref="SaveLast(int, string, Action{double})"/>, but the footage is the last
+        /// <paramref name="seconds"/> of a snapshot (0 = all of it). Uses the snapshot up, unless
+        /// <paramref name="keep"/>: then it can be saved from again, and must still be given back with <see cref="Release"/>.
+        /// </summary>
+        public SaveResult SaveFrom(Snapshot snap, int seconds, string destPath, Action<double> progress, bool keep = false)
+        {
+            if (Interlocked.Exchange(ref _saving, 1) == 1) throw new EngineException("busy", "another save is still running");
+            try { return DoSave(seconds, destPath, progress, snap, keep); }
             finally { Interlocked.Exchange(ref _saving, 0); }
         }
 
@@ -626,7 +698,7 @@ namespace ReplayClipper
 
         // ------------------------------------------------------------------ save
 
-        sealed class SegRef { public string Path; public long Bytes, V, A, Ticks; }
+        internal sealed class SegRef { public string Path; public long Bytes, V, A, Ticks; }
 
         /// <summary>
         /// Longest clip (in 90 kHz ticks, 6 h 10 min) the direct join takes on. From 2^31 ticks (6 h 37 min)
@@ -634,24 +706,56 @@ namespace ReplayClipper
         /// </summary>
         const long MaxDirectTicks = 2000000000;
 
-        SaveResult DoSave(int seconds, string destPath, Action<double> progress)
+        SaveResult DoSave(int seconds, string destPath, Action<double> progress, Snapshot snap, bool keep = false)
         {
-            if (string.IsNullOrEmpty(_ffmpeg) || !File.Exists(_ffmpeg)) throw new EngineException("ffmpeg_missing", "ffmpeg not found: " + _ffmpeg);
-            Link link = _link;
+            if (string.IsNullOrEmpty(_ffmpeg) || !File.Exists(_ffmpeg))
+            {
+                if (snap != null && !keep) Release(snap);
+                throw new EngineException("ffmpeg_missing", "ffmpeg not found: " + _ffmpeg);
+            }
             _lastUseUtc = DateTime.UtcNow;
-            Dictionary<string, object> m = Msg("save");
-            m["seconds"] = seconds;
-            Dictionary<string, object> r = Request(link, m, 30000);
-            long saveId = Num(r, "saveId");
-            string dir = Str(r, "dir");
-            string codec = Str(r, "codec");
+            long saveId, fpsListed;
+            string codec;
             List<SegRef> segs = new List<SegRef>();
             long totalBytes = 0;
-            foreach (Dictionary<string, object> d in Items(r, "segments"))
+            if (snap == null)
             {
-                SegRef s = new SegRef();
-                s.Path = Path.Combine(dir, Str(d, "file")); s.Bytes = Num(d, "bytes"); s.V = Num(d, "v"); s.A = Num(d, "a"); s.Ticks = Num(d, "ticks");
-                segs.Add(s); totalBytes += s.Bytes;
+                Dictionary<string, object> m = Msg("save");
+                m["seconds"] = seconds;
+                Dictionary<string, object> r = Request(_link, m, 30000);
+                saveId = Num(r, "saveId");
+                string dir = Str(r, "dir");
+                codec = Str(r, "codec");
+                fpsListed = Num(r, "fps");
+                foreach (Dictionary<string, object> d in Items(r, "segments"))
+                {
+                    SegRef s = new SegRef();
+                    s.Path = Path.Combine(dir, Str(d, "file")); s.Bytes = Num(d, "bytes"); s.V = Num(d, "v"); s.A = Num(d, "a"); s.Ticks = Num(d, "ticks");
+                    segs.Add(s); totalBytes += s.Bytes;
+                }
+            }
+            else
+            {
+                // The last `seconds` of the snapshot: from the file in which that point lies (a clip starts on a
+                // keyframe, as always). The helper counts a list's timeline from its first file, and the shifts of
+                // a shorter list differ from those of the full one by exactly the first kept file's video shift
+                // (see Ring.BuildSave): taking that off gives the list the helper itself would have sent.
+                saveId = snap.SaveId; codec = snap.Codec; fpsListed = snap.Fps;
+                List<SegRef> all = snap.Segs;
+                int first = 0;
+                if (seconds > 0 && all.Count > 0)
+                {
+                    SegRef end = all[all.Count - 1];
+                    long from = end.V + end.Ticks - (long)seconds * 90000;
+                    while (first < all.Count - 1 && all[first].V + all[first].Ticks <= from) first++;
+                }
+                long shift = all.Count > 0 ? all[first].V : 0;
+                for (int i = first; i < all.Count; i++)
+                {
+                    SegRef s = new SegRef();
+                    s.Path = all[i].Path; s.Bytes = all[i].Bytes; s.V = all[i].V - shift; s.A = all[i].A - shift; s.Ticks = all[i].Ticks;
+                    segs.Add(s); totalBytes += s.Bytes;
+                }
             }
             if (segs.Count == 0) throw new EngineException("nothing_buffered", "the recording engine listed no footage");
             SegRef last = segs[segs.Count - 1];
@@ -672,7 +776,7 @@ namespace ReplayClipper
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destPath)));
-                long fps = Math.Max(1, Num(r, "fps"));
+                long fps = Math.Max(1, fpsListed);
                 string how = "direct";
                 double duration = 0;
                 bool done = false, inBandPs = false;
@@ -733,9 +837,12 @@ namespace ReplayClipper
             }
             finally
             {
-                Dictionary<string, object> rel = Msg("release");
-                rel["saveId"] = saveId;
-                try { Request(_link, rel, 5000); } catch (EngineException) { }
+                if (!keep)
+                {
+                    Dictionary<string, object> rel = Msg("release");
+                    rel["saveId"] = saveId;
+                    try { Request(_link, rel, 5000); } catch (EngineException) { }
+                }
             }
         }
 

@@ -67,7 +67,7 @@ Everyday use
 
 Save lengths and hotkeys
 ------------------------
-The home page shows up to five save lengths as tiles. Selecting a tile and
+The home page shows up to six save lengths as tiles. Selecting a tile and
 pressing its hotkey do the same thing. The defaults:
 
   3 minutes     Alt+F7
@@ -88,7 +88,7 @@ page, or Edit… under "Save lengths and hotkeys" in Recording settings:
   keys can be used on their own; other keys need Ctrl or Alt. The Windows
   key and combinations reserved by Windows (such as Alt+F4 or Alt+Tab)
   cannot be used. A length can also have no hotkey.
-- Add adds a length, up to five. Restore defaults brings back the four
+- Add adds a length, up to six. Restore defaults brings back the four
   lengths and hotkeys listed above.
 - Select Save. Nothing changes until then.
 
@@ -98,6 +98,99 @@ later, its tile shows "Hotkey unavailable". Selecting the tile still works.
 
 If the replay length is shorter than a tile's length, that tile saves
 everything in the replay buffer.
+
+
+Saving with a controller
+------------------------
+With a DualSense controller connected, press the Create button. A save menu
+appears at the bottom of the display that is being recorded, listing Full
+Video and each save length:
+- Move with the D-pad or the left stick (hold to keep moving), confirm with
+  Cross, go back with Circle. The mouse and the keyboard (Left, Right, Enter,
+  Esc) work as well.
+- Press Create twice quickly to save right away. The length it saves is set
+  under "Double press saves" on the Controller page (the shortest one by
+  default). With a combination, keep the first buttons held and tap the last
+  one twice.
+- A clip ends at the moment the button was pressed. The menu, the card
+  described below and the notification at the top right of the screen are
+  never recorded.
+- A length that is longer than what has been buffered so far is greyed out
+  and cannot be chosen.
+- On the left of the menu is the cover of the newest clip: select it and
+  press Cross to open the "Recently Created" card described below without
+  saving anything.
+
+After saving, a "Recently Created" card appears on the left of the screen and
+plays the new clip without sound:
+- L1 / R1 switch to older or newer clips; the D-pad reaches Favorite (the
+  heart) and Delete below, and Open in Replay Clipper at the bottom, which
+  opens the clip list in the main window.
+- Cross on the video: it grows into a viewer that plays with sound. D-pad up
+  or down (or the left stick pushed up or down) brings up the progress bar; Down from the bar
+  goes to the Favorite and Delete row, landing on Favorite. Up on the bar, Down on the bottom row or a few
+  seconds without input put the bar away, and it comes back on the item
+  that was selected. D-pad left / right skip 5 seconds, the left stick scrubs; Cross pauses and
+  resumes.
+- Circle goes back one step at a time: viewer, card, then the save menu (when
+  a length was picked in the menu) or the game (after a quick save).
+- The mouse and the keyboard work as well: arrow keys, Enter, Space, Esc, and
+  Q / E to switch clips.
+Favorite clips carry a heart in the clip list of the main window.
+
+Games read the controller even in the background, so they would also react
+to the D-pad, Cross and Circle pressed in the menu. To prevent that, the
+game's process is paused while the menu (or the card) is open and continues
+when everything is closed. This suspends the process and is not the game's own pause: the
+picture stands still, and the game then continues by the time that has
+really passed. Turn it off for online games.
+
+The settings are on the Controller page in the side bar of the window: turn
+controller saving or the pause off, or change the button that opens the
+menu: select Change… and press the button on the controller; hold two or
+three buttons one after another for a combination, which counts once they
+are let go. A combination then has to be pressed in the same order: hold the
+first buttons, then press the last one. The D-pad, the left stick, Cross
+and Circle work the menu and cannot be chosen. DualSense, DualSense Edge and
+Xbox controllers are supported for now.
+
+Xbox controllers (Xbox Series X|S, Xbox One, Xbox 360 and other XInput
+controllers; wired, Bluetooth or the wireless adapter): A confirms, B goes
+back, LB / RB switch clips; everything else is as above. The button that
+opens the menu is the View button by default; each kind of controller has
+its own, and the Controller page sets the one for the controller in use. The
+Share button of Series controllers can't be read (Windows keeps it for the
+Xbox Game Bar); the Xbox button can be chosen, but by default it opens the
+Xbox Game Bar, which then has to be turned off in Windows Settings.
+
+When several controllers are connected (two DualSense controllers
+included), only one of them is in control: the one connected first. Once it
+is turned off, unplugged or left untouched for 5 seconds, pressing another
+controller hands control to that one. Steam, DS4Windows and similar programs
+present a DualSense once more as an Xbox controller; so that one press
+doesn't count twice, such emulated controllers are not used while a
+DualSense is on, which also leaves out some third-party controllers that use
+the Xbox 360 ID.
+
+The picture on the Controller page shows the buttons being pressed, how far
+the triggers are pulled and the fingers on the touch pad; when a stick is
+pushed or a trigger pulled, its reading appears next to it. So the page
+doubles as a controller test.
+
+The settings are labels attached to the picture. The Save menu label is
+connected to the button that opens the menu: turn controller saving on or
+off, change the button (select Change, then press the new button on the
+controller or click one in the picture) and choose whether the game pauses.
+The Light bar label is connected to the light bar: choose a preset colour
+(or switch the light off), or drag along the rainbow strip for any other
+colour (the picture follows as you drag; it is applied when you let go).
+The controller turns that colour every time it connects. By default Replay Clipper leaves
+the light bar to the wireless receiver or Windows. The controller's name,
+connection and battery level appear below the picture: a DualSense reports
+it in steps of 10%, with a lightning bolt in the battery icon while
+charging; an Xbox controller reports only four steps (very low, low,
+medium, full), and nothing is shown while it is wired or when it doesn't
+report one.
 
 
 Running in the background
@@ -160,7 +253,9 @@ Trimming precisely
   Mouse wheel on the timeline     zoom in or out around the pointer
   Shift + mouse wheel             pan the timeline
   + / - / 0                       zoom in / zoom out / show the whole clip
-  Left / Right                    1 second (5 seconds with Shift)
+  Left / Right                    back / forward 5 seconds
+  Hold Right / hold Left          play at 4x / keep rewinding until released
+  Up / Down                       volume up / down 10% (M mutes)
   Left / Right while trimming     1 frame (1 second with Shift)
   - and + next to Start and End   1 frame per click (1 second with Shift);
                                   hold to repeat

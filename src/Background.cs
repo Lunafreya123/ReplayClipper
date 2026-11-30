@@ -58,8 +58,9 @@ namespace ReplayClipper
             public string Hotkey = "";      // "Ctrl+Alt+F7" 这样的写法；空 = 没有快捷键
         }
 
-        // 最多几个时长；每个最短、最长多少秒（最长就是回放时长的上限，见 Recorder.cs 的 MaxReplaySeconds）
-        const int MaxSlots = 5, MinSlotSeconds = 15, MaxSlotSeconds = 12 * 3600;
+        // 最多几个时长（6 个：手柄保存菜单在 16:9 的屏幕上正好排满一行，见 CaptureMenu.cs 的 Arrange）；
+        // 每个最短、最长多少秒（最长就是回放时长的上限，见 Recorder.cs 的 MaxReplaySeconds）
+        const int MaxSlots = 6, MinSlotSeconds = 15, MaxSlotSeconds = 12 * 3600;
 
         static readonly object SlotLock = new object();
         static List<Slot> Slots = DefaultSlots();                                // 总是按时长从短到长排着
@@ -327,6 +328,7 @@ namespace ReplayClipper
                     }, null, Timeout.Infinite, Timeout.Infinite);
                     HotkeyRetryTimer = new System.Threading.Timer(delegate { BgPost(RetryRefusedHotkeys); }, null, HotkeyRetryMs, HotkeyRetryMs);
                     CreateTray();
+                    StartGamepad();      // 用手柄打开保存菜单（见 CaptureMenu.cs）
                     Log("control window hwnd=0x" + ControlWnd.Handle.ToInt64().ToString("X"));
                     ready.Set();
                     Application.Run();
@@ -375,6 +377,7 @@ namespace ReplayClipper
         {
             BgSend(delegate
             {
+                StopGamepad();       // 菜单暂停着游戏的话，先让它继续
                 UnregisterHotkeys();
                 if (Tray != null) { Tray.Visible = false; Tray.Dispose(); Tray = null; }
                 if (Toast != null) { Toast.Close(); Toast = null; }
@@ -465,6 +468,12 @@ namespace ReplayClipper
             {
                 switch (m.Msg)
                 {
+                    case 0x00FF:      // WM_INPUT：手柄送来的数据（见 Gamepad.cs）。照例还要交给系统的默认处理
+                        if (Pad != null) { Pad.OnInput(m.LParam); OnPadInputTick(); }
+                        break;
+                    case 0x00FE:      // WM_INPUT_DEVICE_CHANGE：手柄插上或拔掉
+                        if (Pad != null) Pad.OnDeviceChange(m.WParam, m.LParam);
+                        break;
                     case WM_HOTKEY:
                         OnHotkey(m.WParam.ToInt32());
                         return;
@@ -577,16 +586,20 @@ namespace ReplayClipper
             Task ignored = Task.Run(() => SaveFromBackground(seconds, "hotkey"));
         }
 
-        // 按快捷键或点托盘菜单保存：人多半正在游戏里，看不到窗口，所以在屏幕角上给提示，完成时再响一声
-        static async Task SaveFromBackground(int seconds, string source)
+        // 按快捷键、点托盘菜单或者用手柄保存：人多半正在游戏里，看不到窗口，所以在屏幕角上给提示，完成时再响一声。
+        // seconds = 0：缓存里有多少存多少（手柄菜单里的"完整视频"）。snap：从这个定格里取，而不是从现在往回数（见 RecSnapshot）。
+        static async Task SaveFromBackground(int seconds, string source, RecSnapshot snap = null)
         {
-            int shown = Math.Min(seconds, ReplaySeconds());
+            bool whole = seconds <= 0;
+            int shown = whole ? ReplaySeconds() : Math.Min(seconds, ReplaySeconds());
             if (Interlocked.Read(ref SaveStartedTicks) != 0)
             {
+                if (snap != null) { try { EnsureEngine().ReleaseSnapshot(snap); } catch { } }
                 ShowToast(Tr("上一次保存尚未完成", "The previous save hasn't finished yet"), null, 2500);
                 return;
             }
-            string saving = Tr("正在保存最近 " + SpanText(shown) + "…", "Saving the last " + SpanText(shown) + "…");
+            string saving = whole ? Tr("正在保存完整视频…", "Saving the full video…")
+                                  : Tr("正在保存最近 " + SpanText(shown) + "…", "Saving the last " + SpanText(shown) + "…");
             ShowToast(saving, null, 0);
             try
             {
@@ -594,10 +607,10 @@ namespace ReplayClipper
                 Dictionary<string, object> r = await SaveRecent(seconds, source, delegate(double done)
                 {
                     ShowToast(saving + " " + Math.Min(99, (int)(done * 100)) + "%", null, 0, saving + " 00%");
-                });
+                }, snap);
                 // 缓存里还没攒够这么长时，照实说存下了多长
                 int got = (int)Math.Round(ToD(r["duration"]));
-                if (got <= 0 || got >= shown - 2) got = shown;
+                if (got <= 0 || (!whole && got >= shown - 2)) got = shown;
                 ShowToast(Tr("已保存最近 " + SpanText(got), "Saved the last " + SpanText(got)), r["warn"] as string, 2500);
                 MessageBeep(0x40);
             }
@@ -708,6 +721,7 @@ namespace ReplayClipper
                     if (!ownBorder) DwmSetWindowAttribute(Handle, 34, ref border, 4);
                 }
                 catch { }
+                MenuNative.ExcludeFromCapture(Handle);      // 提示是给正在玩的人看的，不该录进片段里
             }
 
             public void Present(string newTitle, string newDetail, int ms, string sizeAs)
