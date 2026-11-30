@@ -204,6 +204,7 @@ On every save, ffmpeg also converts the first segment of the clip as a reference
 - AV1 encoding is not supported yet.
 - Pausing the game while the save menu is open suspends the game's process: the picture stands still, and the game then continues by the time that has really passed, which is not the same as the game's own pause.
 - A DualSense connected directly over Bluetooth has not been tested on real hardware yet (USB and a wireless receiver have).
+- Xbox controller support has been tested only with a third-party XInput controller and simulated input, not yet with a genuine Microsoft controller; the Xbox battery display has been tested with simulated data only.
 
 ## Building
 
